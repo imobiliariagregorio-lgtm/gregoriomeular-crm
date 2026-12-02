@@ -9593,11 +9593,13 @@ function bindDocumentoDocForm(modelo, registroEdicao) {
       const dados = await coletarDadosDocumentoDoc(modelo);
       if (registroEdicao) {
         await salvarEdicaoDocumentoGerado(modelo, dados, registroEdicao);
+        sincronizarPessoasDoDocumento(modelo, dados);
         toast('Documento corrigido — o PDF anterior foi substituído.');
         closeModal();
         carregarHistoricoDocumentos();
       } else {
         await gerarDocumentoDocx(modelo, dados);
+        await sincronizarPessoasDoDocumento(modelo, dados);
         toast('Documento gerado com sucesso.');
         closeModal();
         ofertarCriarContratoDeDocumento(modelo, dados);
@@ -9816,6 +9818,62 @@ async function obterTextoPersonalizadoModelo(modelo) {
     return texto.trim() ? texto : null;
   } catch {
     return null;
+  }
+}
+
+// Ao gerar qualquer documento, cadastra/atualiza automaticamente as pessoas
+// qualificadas no formulário (comprador, vendedor, locatário, etc.) em `pessoas`.
+// Nunca sobrescreve dado já preenchido no cadastro — só completa o que falta.
+const PAPEL_POR_PREFIXO_DOC = {
+  proponente: 'comprador', comprador: 'comprador', comprador2: 'comprador',
+  vendedor: 'proprietario', proprietario: 'proprietario', proprietario2: 'proprietario', locador: 'proprietario',
+  locatario: 'inquilino', locatario2: 'inquilino', locatario3: 'inquilino', fiador: 'fiador',
+};
+async function sincronizarPessoasDoDocumento(modelo, dados) {
+  try {
+    const soDigitos = (v) => (v || '').replace(/\D/g, '');
+    const prefixos = (modelo.pessoas || []).map((p) => p.prefixo);
+    if (modelo.fiadorOpcional && dados.tem_fiador) prefixos.push('fiador');
+    let mudou = false;
+    for (const pre of prefixos) {
+      const nome = (dados[`${pre}_nome`] || '').trim();
+      const papel = PAPEL_POR_PREFIXO_DOC[pre];
+      if (!nome || !papel) continue;
+      const cpf = (dados[`${pre}_cpf`] || '').trim();
+      const cpfNorm = soDigitos(cpf);
+      const campos = {
+        nacionalidade: dados[`${pre}_nacionalidade`], estado_civil: dados[`${pre}_estado_civil`], profissao: dados[`${pre}_profissao`],
+        rg: dados[`${pre}_rg`], telefone: dados[`${pre}_telefone`], email: dados[`${pre}_email`], endereco: dados[`${pre}_endereco`],
+      };
+      if (cpf) campos.cpf_cnpj = cpf;
+      let existente = null;
+      const pid = dados[`${pre}_pessoa_id`];
+      if (pid) {
+        const { data } = await supabase.from('pessoas').select('*').eq('id', pid).maybeSingle();
+        existente = data;
+      }
+      if (!existente) {
+        const { data: lista } = await supabase.from('pessoas').select('*').ilike('nome', nome.replace(/[%_]/g, ''));
+        existente = (lista || []).find((x) => cpfNorm && soDigitos(x.cpf_cnpj) === cpfNorm)
+          || (lista || []).find((x) => semAcento(x.nome.trim()) === semAcento(nome));
+      }
+      if (existente) {
+        const upd = {};
+        Object.entries(campos).forEach(([k, v]) => { if (v && String(v).trim() && !String(existente[k] || '').trim()) upd[k] = String(v).trim(); });
+        if (nome.length > (existente.nome || '').length && semAcento(nome).startsWith(semAcento(existente.nome || '')) ) upd.nome = nome;
+        if (!(existente.papeis || []).includes(papel)) upd.papeis = [...(existente.papeis || []), papel];
+        if (Object.keys(upd).length) { await supabase.from('pessoas').update(upd).eq('id', existente.id); mudou = true; }
+      } else {
+        const ins = { nome, tipo_pessoa: 'fisica', papeis: [papel], corretor_responsavel_id: currentUsuario?.id || null, origem_cadastro: 'aprovacao' };
+        Object.entries(campos).forEach(([k, v]) => { if (v && String(v).trim()) ins[k] = String(v).trim(); });
+        const { error } = await supabase.from('pessoas').insert(ins);
+        if (error) console.error('Falha ao cadastrar pessoa do documento:', error);
+        else mudou = true;
+      }
+    }
+    if (mudou) { await loadPessoas(); }
+  } catch (err) {
+    console.error('Falha ao sincronizar pessoas do documento:', err);
   }
 }
 
