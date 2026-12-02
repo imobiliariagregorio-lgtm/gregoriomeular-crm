@@ -9116,19 +9116,18 @@ const MODELOS_DOC = [
   {
     id: 'prestacao_contas',
     arquivo: null,
+    compacto: true,
     titulo: 'Prestação de Contas — Repasse de Aluguel',
-    descricao: 'NOVO — Presta contas ao proprietário sobre o aluguel recebido: descontos aplicados no repasse (com quantidade de parcelas) e outros gastos/lançamentos do período, discriminados em tabela, com cálculo automático do valor líquido repassado.',
+    descricao: 'Presta contas ao proprietário só com o valor de repasse (sem mostrar aluguel nem taxa): descontos aplicados (com a parcela), outros lançamentos, valor líquido e descontos ainda previstos, com logo e cabeçalho padrão.',
     pessoas: [{ prefixo: 'proprietario', rotulo: 'Proprietário(a)' }],
     imovel: true,
     nomeArquivoTag: 'proprietario_nome',
     computar(dados) {
-      const valorAluguel = parseValorBR(dados.valor_aluguel_bruto);
-      const percentualTaxa = parseValorBR(dados.taxa_administracao_percentual);
-      const valorTaxa = valorAluguel * (percentualTaxa / 100);
+      const valorRepasse = parseValorBR(dados.valor_repasse_bruto);
       const totalDescontos = somarLancamentosTextarea(dados.descontos_repasse_lista);
       const totalOutrosGastos = somarLancamentosTextarea(dados.outros_gastos_lista);
-      const valorLiquido = valorAluguel - valorTaxa - totalDescontos - totalOutrosGastos;
-      dados.valor_taxa_administracao_fmt = formatValorBR(valorTaxa);
+      const valorLiquido = valorRepasse - totalDescontos - totalOutrosGastos;
+      dados.valor_repasse_bruto_fmt = formatValorBR(valorRepasse);
       dados.total_descontos_fmt = formatValorBR(totalDescontos);
       dados.total_outros_gastos_fmt = formatValorBR(totalOutrosGastos);
       dados.valor_liquido_repassado_fmt = formatValorBR(valorLiquido);
@@ -9141,8 +9140,7 @@ const MODELOS_DOC = [
       { tag: 'competencia_referencia', rotulo: 'Competência / mês de referência', placeholder: 'Ex: Agosto/2026' },
       { tag: 'data_repasse', rotulo: 'Data do repasse', tipo: 'date' },
       { tag: 'forma_repasse', rotulo: 'Forma de repasse', default: 'depósito ou transferência bancária' },
-      { tag: 'valor_aluguel_bruto', rotulo: 'Valor bruto do aluguel recebido (R$)', placeholder: 'Ex: 1.800,00' },
-      { tag: 'taxa_administracao_percentual', rotulo: 'Taxa de administração (%)', tipo: 'number', default: '10' },
+      { tag: 'valor_repasse_bruto', rotulo: 'Valor de repasse antes dos descontos (R$)', placeholder: 'Ex: 800,00' },
       {
         tag: 'descontos_repasse_lista',
         rotulo: 'Descontos aplicados no repasse (1 por linha — Descrição | Valor (R$) | Parcela)',
@@ -9159,10 +9157,10 @@ const MODELOS_DOC = [
       },
       {
         tag: 'lancamentos_proximos_meses',
-        rotulo: 'Lançamentos previstos para os próximos meses (1 por linha — Descrição | Valor (R$))',
+        rotulo: 'Descontos ainda previstos (1 por linha — Descrição | Valor total restante (R$) | Parcelas restantes)',
         tipo: 'textarea',
         full: true,
-        placeholder: 'Parcela 2/6 — Sanepar | 114,16\nParcela 2/2 — Reforma e pintura | 825,00',
+        placeholder: 'Conserto do telhado | 200,00 | 4 parcelas de R$ 50,00 (jan a abr/2027)\nDevolução de IPTU 2026 | 107,00 | 1 parcela (jan/2027)',
       },
       { tag: 'prazo_contestacao_prestacao_dias', rotulo: 'Prazo p/ o proprietário contestar (dias)', tipo: 'number', default: '10' },
       { tag: 'observacoes_prestacao', rotulo: 'Observações adicionais', tipo: 'textarea', full: true },
