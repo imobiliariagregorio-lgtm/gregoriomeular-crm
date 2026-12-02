@@ -49,10 +49,12 @@
       if (/_rg$/.test(k) && d[k + '_txt'] === undefined) d[k + '_txt'] = String(d[k] || '').trim() ? 'RG nº ' + String(d[k]).trim() + ' e ' : '';
     });
     if (d.imovel_matricula_txt === undefined) d.imovel_matricula_txt = String(d.imovel_matricula || '').trim() ? ', matrícula nº ' + String(d.imovel_matricula).trim() : '';
+    d.sinal_parceiro_creci_txt = String(d.sinal_parceiro_creci || '').trim() ? ' (CRECI ' + String(d.sinal_parceiro_creci).trim() + ')' : '';
+    d.sinal_divisao_tem = !!(String(d.sinal_parceiro_nome || '').trim() && String(d.sinal_parceiro_valor || '').trim() && String(d.sinal_imobiliaria_valor || '').trim());
     // Valores monetários da proposta: padroniza 115000 -> 115.000,00 e calcula % do sinal se vazio
     const num = (v) => { const t = String(v == null ? '' : v).trim(); if (!t) return NaN; const l = t.replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.'); return parseFloat(l); };
     const fmt = (n) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    ['valor_proposta', 'valor_sinal'].forEach((k) => { const n = num(d[k]); if (Number.isFinite(n) && /^[\d.,\s]+$/.test(String(d[k]).trim()) && !/,\d{2}$/.test(String(d[k]).trim())) d[k] = fmt(n); });
+    ['valor_proposta', 'valor_sinal', 'sinal_imobiliaria_valor', 'sinal_parceiro_valor'].forEach((k) => { const n = num(d[k]); if (Number.isFinite(n) && /^[\d.,\s]+$/.test(String(d[k]).trim()) && !/,\d{2}$/.test(String(d[k]).trim())) d[k] = fmt(n); });
     if (d.valor_proposta !== undefined && !String(d.percentual_sinal || '').trim()) {
       const a = num(d.valor_sinal), b = num(d.valor_proposta);
       if (a > 0 && b > 0) d.percentual_sinal = (Math.round(a / b * 10000) / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -487,6 +489,7 @@
       par('O(A) PROPONENTE acima qualificado(a) apresenta, por intermédio de {imobiliaria_nome}, CRECI {imobiliaria_creci}, através do(a) corretor(a) {corretor_nome} (CRECI {corretor_creci}), a presente proposta de compra do imóvel acima descrito, nos termos seguintes:', { margin: [0, 10, 0, 14] }),
       clausula(1, 'do valor da proposta', 'O valor proposto para a compra é de R$ {valor_proposta} ({valor_proposta_extenso}).'),
       clausula(2, 'do sinal de negócio', 'Junto com esta proposta, o(a) PROPONENTE entrega, a título de sinal de negócio e princípio de pagamento, o valor de R$ {valor_sinal} ({percentual_sinal}% do valor da proposta), que ficará sob a administração de {imobiliaria_nome} até a manifestação do(a) VENDEDOR(A).'),
+      subitem('{#sinal_divisao_tem}Parágrafo único: do valor total do sinal, R$ {sinal_imobiliaria_valor} ({sinal_imobiliaria_extenso}) pertencem a {imobiliaria_nome}, a título de honorários de intermediação, e R$ {sinal_parceiro_valor} ({sinal_parceiro_extenso}) pertencem ao(à) corretor(a) parceiro(a) {sinal_parceiro_nome}{sinal_parceiro_creci_txt}, a título de comissão de parceria na intermediação deste negócio, permanecendo ambos sob a administração de {imobiliaria_nome} até a manifestação do(a) VENDEDOR(A).{/sinal_divisao_tem}'),
       clausula(3, 'da documentação', 'A documentação relativa à transferência do imóvel será paga por: {responsavel_documentacao}.'),
       clausula(4, 'da renda comprovada', '{renda_comprovada}'),
       clausula(5, 'das arras', 'O presente negócio é realizado de acordo com o art. 420 do Código Civil, sendo que o sinal de negócio faz parte dos honorários da imobiliária pela sua intermediação. Havendo arrependimento por parte do(a) Comprador(a), este(a) perderá o sinal de negócio em favor do(a) Vendedor(a); havendo arrependimento por parte do(a) Vendedor(a), este(a) deverá devolver ao(à) Comprador(a) o valor do sinal de negócio ora recebido pela imobiliária, mais o seu equivalente.'),
