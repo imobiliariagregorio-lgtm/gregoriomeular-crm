@@ -49,6 +49,14 @@
       if (/_rg$/.test(k) && d[k + '_txt'] === undefined) d[k + '_txt'] = String(d[k] || '').trim() ? 'RG nº ' + String(d[k]).trim() + ' e ' : '';
     });
     if (d.imovel_matricula_txt === undefined) d.imovel_matricula_txt = String(d.imovel_matricula || '').trim() ? ', matrícula nº ' + String(d.imovel_matricula).trim() : '';
+    // Valores monetários da proposta: padroniza 115000 -> 115.000,00 e calcula % do sinal se vazio
+    const num = (v) => { const t = String(v == null ? '' : v).trim(); if (!t) return NaN; const l = t.replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.'); return parseFloat(l); };
+    const fmt = (n) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    ['valor_proposta', 'valor_sinal'].forEach((k) => { const n = num(d[k]); if (Number.isFinite(n) && /^[\d.,\s]+$/.test(String(d[k]).trim()) && !/,\d{2}$/.test(String(d[k]).trim())) d[k] = fmt(n); });
+    if (d.valor_proposta !== undefined && !String(d.percentual_sinal || '').trim()) {
+      const a = num(d.valor_sinal), b = num(d.valor_proposta);
+      if (a > 0 && b > 0) d.percentual_sinal = (Math.round(a / b * 10000) / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+    }
     return d;
   }
 
@@ -474,7 +482,7 @@
       identificacao(),
       labelPar('TIPO DE IMÓVEL:', '{imovel_tipo}, localizado em {imovel_endereco_completo}{imovel_matricula_txt}.'),
       labelPar('PROPRIETÁRIO(A):', '{vendedor_nome}.'),
-      labelPar('PROPONENTE (comprador(a)):', '{proponente_nome}, {proponente_nacionalidade}, {proponente_estado_civil}, {proponente_profissao}, portador(a) do {proponente_rg_txt}CPF nº {proponente_cpf}, residente e domiciliado(a) em {proponente_endereco}, telefone {proponente_telefone}, e-mail {proponente_email}.'),
+      labelPar('PROPONENTE (comprador(a)):', '{proponente_nome}, {proponente_nacionalidade}, {proponente_estado_civil}, {proponente_profissao}, portador(a) do {proponente_rg_txt}CPF nº {proponente_cpf}, residente e domiciliado(a) em {proponente_endereco}, telefone {proponente_telefone}{#proponente_email}, e-mail {proponente_email}{/proponente_email}.'),
       labelPar('OBSERVAÇÕES GERAIS DA VENDA:', '{observacoes_gerais_venda}'),
       par('O(A) PROPONENTE acima qualificado(a) apresenta, por intermédio de {imobiliaria_nome}, CRECI {imobiliaria_creci}, através do(a) corretor(a) {corretor_nome} (CRECI {corretor_creci}), a presente proposta de compra do imóvel acima descrito, nos termos seguintes:', { margin: [0, 10, 0, 14] }),
       clausula(1, 'do valor da proposta', 'O valor proposto para a compra é de R$ {valor_proposta} ({valor_proposta_extenso}).'),
@@ -491,7 +499,7 @@
       clausula(10, 'da proteção de dados', 'As partes autorizam o tratamento dos dados pessoais constantes deste documento pela imobiliária interveniente, exclusivamente para as finalidades relacionadas a esta proposta, nos termos da Lei nº 13.709/2018 (LGPD).'),
       clausula(11, 'do foro', 'Fica eleito o foro da comarca de {cidade_contrato} para dirimir quaisquer dúvidas oriundas deste documento.'),
       par('E, por estarem assim justos, firmam a presente proposta em vias de igual teor e forma, na presença das testemunhas abaixo.', { margin: [0, 14, 0, 0] }),
-      assinaturas(['COMPRADOR — {proponente_nome}', 'CORRETOR — {corretor_nome}', 'IMOBILIÁRIA INTERVENIENTE — {imobiliaria_nome}']),
+      assinaturas(['VENDEDOR(A)/PROPRIETÁRIO(A) — {vendedor_nome}', 'COMPRADOR(A)/PROPONENTE — {proponente_nome}', 'IMOBILIÁRIA INTERVENIENTE — {imobiliaria_nome} ({corretor_nome})']),
       testemunhas(),
       disclaimer(),
     ],
