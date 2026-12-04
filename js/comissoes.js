@@ -63,7 +63,7 @@ async function loadComissoes() {
       ${l.observacao ? `<p class="comissao-obs">${escC(l.observacao)}</p>` : ''}
       ${gestao ? `<button class="btn btn-ghost btn-sm" type="button" data-extrato-editar="${l.id}">Editar</button>` : ''}
     </article>`;
-  }).join('') + '<p class="comissao-obs">Impostos são estimativas até a emissão da nota ou do RPA. IRRF e teto do INSS consideram o total pago no mês; ISS depende do município.</p>'
+  }).join('') + '<p class="comissao-obs">Regra: sua parte sai dos honorários totais. 30% dela é adiantado na assinatura do compromisso de compra e venda gerado no CRM, sempre só sobre o que já entrou; os 70% são pagos na conclusão da venda. A imobiliária paga 6% de imposto sobre o honorário total e você arca só com a parte proporcional à sua porcentagem, descontada no saldo de 70%. Você não precisa emitir nota fiscal.</p>'
     : '<p class="empty-state">Nenhum lançamento de comissão ainda.</p>';
 
   const lista = contratos.data || [];
@@ -96,7 +96,7 @@ async function abrirExtratoForm(l = {}) {
       ${campo('ex-bruto', 'Bruto desta parcela (R$)', l.valor_bruto)}
       ${campo('ex-imposto', 'Imposto (%) — só no saldo de 70%', l.imposto_percentual ?? 6)}
       ${campo('ex-impval', 'Imposto descontado nesta parcela (R$)', l.imposto_valor ?? 0)}
-      ${campo('ex-inss', 'INSS (R$) — RPA', l.inss ?? 0)}
+      ${campo('ex-inss', 'INSS (R$), só se a lei exigir', l.inss ?? 0)}
       ${campo('ex-irrf', 'IRRF (R$)', l.irrf ?? 0)}
       ${campo('ex-iss', 'ISS (R$)', l.iss ?? 0)}
       <div class="form-row"><label>Situação</label><select id="ex-status">${Object.entries(COMISSAO_STATUS).map(([k, v]) => `<option value="${k}" ${k === (l.status || 'aguardando') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
