@@ -7444,6 +7444,18 @@ function usuarioForm(u = {}) {
       <p style="grid-column:1/-1;font-size:.78rem;color:var(--gray-text);margin-top:-8px;">Desmarque pra tirar temporariamente esse corretor do rodízio de novos leads (ex: férias, fora do escritório) sem desativar o acesso dele ao sistema.</p>
       <div class="form-row full"><label class="check-row"><input type="checkbox" id="u-atende-consorcio" ${u.atende_consorcio ? 'checked' : ''}> Atende leads de consórcio (entra na roleta de consórcio; precisa estar com "Recebe leads" marcado)</label></div>
       <div class="form-row full"><label class="check-row"><input type="checkbox" id="u-visivel-site" ${(u.id ? u.visivel_no_site !== false : false) ? 'checked' : ''}> Aparecer na página de equipe do site</label></div>
+      ${podeVerFinanceiro ? `
+      <fieldset class="doc-fieldset" style="grid-column:1/-1;">
+        <legend>Dados de pagamento (visíveis só para administração, gerência e o próprio corretor)</legend>
+        <div class="form-row"><label>Tipo de chave Pix</label>
+          <select id="u-pix-tipo">
+            <option value="">—</option>
+            <option value="cpf">CPF</option><option value="cnpj">CNPJ</option><option value="celular">Celular</option><option value="email">E-mail</option><option value="aleatoria">Chave aleatória</option>
+          </select></div>
+        <div class="form-row"><label>Chave Pix</label><input id="u-pix-chave"></div>
+        <div class="form-row"><label>Nome do titular</label><input id="u-pix-titular"></div>
+        <div class="form-row"><label>Banco</label><input id="u-pix-banco" placeholder="Ex.: Itaú"></div>
+      </fieldset>` : ''}
       ${!u.id ? '<p style="grid-column:1/-1;font-size:.78rem;color:var(--gray-text);">Novo integrante começa oculto do site — marque a opção acima quando quiser publicá-lo. Depois de salvar, crie o login dele em Supabase → Authentication → Users com esse mesmo e-mail, para ele conseguir acessar o CRM.</p>' : ''}
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" id="cancelUsuario">Cancelar</button>
@@ -7515,6 +7527,15 @@ document.addEventListener('click', async (e) => {
 
 function bindUsuarioForm() {
   $('#cancelUsuario').addEventListener('click', closeModal);
+  if (podeVerFinanceiro && $('#u-id').value) {
+    supabase.from('corretor_pagamento').select('*').eq('usuario_id', $('#u-id').value).maybeSingle().then(({ data }) => {
+      if (!data) return;
+      $('#u-pix-tipo').value = data.pix_tipo || '';
+      $('#u-pix-chave').value = data.pix_chave || '';
+      $('#u-pix-titular').value = data.titular_nome || '';
+      $('#u-pix-banco').value = data.banco || '';
+    });
+  }
   $('#u-foto-file').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -7555,9 +7576,24 @@ function bindUsuarioForm() {
     };
     if (!id && !payload.foto_url) delete payload.foto_url;
 
-    const { error } = id
+    let { error } = id
       ? await supabase.from('usuarios').update(payload).eq('id', id)
       : await supabase.from('usuarios').insert(payload);
+    if (!error && podeVerFinanceiro && $('#u-pix-chave')) {
+      let uid = id;
+      if (!uid) {
+        const { data: novo } = await supabase.from('usuarios').select('id').eq('email', payload.email).maybeSingle();
+        uid = novo?.id;
+      }
+      const pg = {
+        pix_tipo: $('#u-pix-tipo').value || null, pix_chave: $('#u-pix-chave').value.trim() || null,
+        titular_nome: $('#u-pix-titular').value.trim() || null, banco: $('#u-pix-banco').value.trim() || null,
+      };
+      if (uid && (pg.pix_chave || pg.titular_nome || pg.banco)) {
+        const r = await supabase.from('corretor_pagamento').upsert({ usuario_id: uid, ...pg, atualizado_em: new Date().toISOString() });
+        if (r.error) error = r.error;
+      }
+    }
 
     btn.disabled = false;
     btn.textContent = 'Salvar';

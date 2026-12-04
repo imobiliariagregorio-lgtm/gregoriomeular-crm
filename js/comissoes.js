@@ -35,6 +35,18 @@ async function loadComissoes() {
   ]);
   if (error || contratos.error) { wrap.innerHTML = '<p class="empty-state">Erro ao carregar comissões.</p>'; console.error(error || contratos.error); return; }
   extratoCache = data || [];
+  let pagamentoHtml = '';
+  if (!gestao) {
+    const { data: pg } = await supabase.from('corretor_pagamento').select('*').eq('usuario_id', currentUsuario?.id).maybeSingle();
+    if (pg && (pg.pix_chave || pg.banco)) {
+      const tipos = { cpf: 'CPF', cnpj: 'CNPJ', celular: 'Celular', email: 'E-mail', aleatoria: 'Chave aleatória' };
+      pagamentoHtml = `<article class="panel comissao-card"><h3>Seus dados para pagamento</h3>
+        ${linhaC('Chave Pix' + (pg.pix_tipo ? ` (${tipos[pg.pix_tipo] || pg.pix_tipo})` : ''), escC(pg.pix_chave || '—'))}
+        ${linhaC('Titular', escC(pg.titular_nome || '—'))}
+        ${linhaC('Banco', escC(pg.banco || '—'))}
+        <p class="comissao-obs">Os pagamentos de comissão são feitos nesta conta. Para alterar, fale com a gerência.</p></article>`;
+    }
+  }
 
   const soma = (f, campo = 'valor_liquido') => extratoCache.filter(f).reduce((s, l) => s + Number(l[campo] || 0), 0);
   const ativos = (l) => l.status !== 'cancelado';
@@ -45,7 +57,7 @@ async function loadComissoes() {
     ['Impostos e retenções', soma(ativos, 'imposto_valor') + soma(ativos, 'inss') + soma(ativos, 'irrf') + soma(ativos, 'iss')],
   ].map(([r, v]) => `<div class="about-card"><strong>${brlC(v)}</strong><span>${r}</span></div>`).join('');
 
-  wrap.innerHTML = extratoCache.length ? extratoCache.map((l) => {
+  wrap.innerHTML = pagamentoHtml + (extratoCache.length ? extratoCache.map((l) => {
     const parte = cent(l.honorario_base * l.percentual_corretor / 100);
     const imposto = Number(l.imposto_valor || 0);
     return `<article class="panel comissao-card">
@@ -64,7 +76,7 @@ async function loadComissoes() {
       ${gestao ? `<button class="btn btn-ghost btn-sm" type="button" data-extrato-editar="${l.id}">Editar</button> <button class="btn btn-ghost btn-sm" type="button" data-extrato-recibo="${l.id}">🧾 Recibo</button>` : ''}
     </article>`;
   }).join('') + '<p class="comissao-obs">Regra: sua parte sai dos honorários totais. 30% dela é adiantado na assinatura do compromisso de compra e venda gerado no CRM, sempre só sobre o que já entrou; os 70% são pagos na conclusão da venda. A imobiliária paga 6% de imposto sobre o honorário total e você arca só com a parte proporcional à sua porcentagem, descontada no saldo de 70%. Você não precisa emitir nota fiscal.</p>'
-    : '<p class="empty-state">Nenhum lançamento de comissão ainda.</p>';
+    : '<p class="empty-state">Nenhum lançamento de comissão ainda.</p>');
 
   const lista = contratos.data || [];
   if (lista.length) {
@@ -162,20 +174,23 @@ function observacaoRecibo(l) {
 }
 
 $('#novoExtratoBtn').addEventListener('click', () => abrirExtratoForm());
-$('#comissoesExtrato').addEventListener('click', (e) => {
+$('#comissoesExtrato').addEventListener('click', async (e) => {
   const id = e.target.dataset?.extratoEditar;
   if (id) abrirExtratoForm(extratoCache.find((l) => l.id === id));
   const rid = e.target.dataset?.extratoRecibo;
   if (rid) {
     const l = extratoCache.find((x) => x.id === rid);
     if (!l) return;
+    const { data: pg } = await supabase.from('corretor_pagamento').select('*').eq('usuario_id', l.corretor_id).maybeSingle();
+    const tiposPix = { cpf: 'CPF', cnpj: 'CNPJ', celular: 'celular', email: 'e-mail', aleatoria: 'aleatória' };
+    const formaPg = pg?.pix_chave ? `PIX — chave ${tiposPix[pg.pix_tipo] || ''} ${pg.pix_chave}${pg.titular_nome ? ' (' + pg.titular_nome + (pg.banco ? ', Banco ' + pg.banco : '') + ')' : ''}`.replace(/\s+/g, ' ') : 'PIX';
     const v = (x) => Number(x || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     window.abrirReciboComissao?.({
       corretor_nome: l.usuarios?.nome || '', referencia_negocio: l.referencia, etapa_comissao: (l.etapa || '').toLowerCase(),
       honorario_base: v(l.honorario_base), percentual_corretor: String(Number(l.percentual_corretor)), valor_bruto: v(l.valor_bruto),
       imposto_valor: v(l.imposto_valor), retencoes_valor: v(Number(l.inss || 0) + Number(l.irrf || 0) + Number(l.iss || 0)),
       data_pagamento: l.data_pagamento || new Date().toISOString().slice(0, 10),
-      observacao_recibo: observacaoRecibo(l),
+      observacao_recibo: observacaoRecibo(l), forma_pagamento: formaPg,
     });
   }
 });
