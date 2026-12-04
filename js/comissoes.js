@@ -143,6 +143,24 @@ async function abrirExtratoForm(l = {}) {
   });
 }
 
+// Resumo do negócio para o recibo: honorário total, comissão total e o que ainda falta.
+function observacaoRecibo(l) {
+  const rs = extratoCache.filter((x) => x.contrato_id === l.contrato_id && x.status !== 'cancelado');
+  const honorTotal = Math.max(...rs.map((x) => Number(x.honorario_base || 0)));
+  const brutoTotal = rs.reduce((s, x) => s + Number(x.valor_bruto || 0), 0);
+  const impostoTotal = rs.reduce((s, x) => s + Number(x.imposto_valor || 0), 0);
+  const liqTotal = rs.reduce((s, x) => s + Number(x.valor_liquido || 0), 0);
+  const pagos = rs.filter((x) => x.id !== l.id && x.status === 'pago');
+  const faltam = rs.filter((x) => x.id !== l.id && x.status !== 'pago');
+  const pct = Number(l.percentual_corretor).toLocaleString('pt-BR');
+  let t = `Honorário total do negócio: ${brlC(honorTotal)}. Comissão total do corretor: ${brlC(brutoTotal)} (${pct}%)`;
+  t += impostoTotal ? `. Imposto retido: ${brlC(impostoTotal)} (${pct}% × ${Number(l.imposto_percentual || 6).toLocaleString('pt-BR')}% de ${brlC(honorTotal)}), descontado somente do saldo final de 70%. Total líquido ao corretor: ${brlC(liqTotal)}.` : '.';
+  if (pagos.length) t += ` Já pago anteriormente: ${brlC(pagos.reduce((s, x) => s + Number(x.valor_liquido || 0), 0))}.`;
+  t += ` Pago neste recibo: ${brlC(l.valor_liquido)}.`;
+  t += faltam.length ? ` Ainda a receber: ${faltam.map((x) => `${brlC(x.valor_liquido)} (${(x.etapa || '').toLowerCase()}${Number(x.imposto_valor) ? ', já descontado o imposto' : ''})`).join('; ')}.` : ' Nada mais a receber neste negócio.';
+  return t;
+}
+
 $('#novoExtratoBtn').addEventListener('click', () => abrirExtratoForm());
 $('#comissoesExtrato').addEventListener('click', (e) => {
   const id = e.target.dataset?.extratoEditar;
@@ -157,6 +175,7 @@ $('#comissoesExtrato').addEventListener('click', (e) => {
       honorario_base: v(l.honorario_base), percentual_corretor: String(Number(l.percentual_corretor)), valor_bruto: v(l.valor_bruto),
       imposto_valor: v(l.imposto_valor), retencoes_valor: v(Number(l.inss || 0) + Number(l.irrf || 0) + Number(l.iss || 0)),
       data_pagamento: l.data_pagamento || new Date().toISOString().slice(0, 10),
+      observacao_recibo: observacaoRecibo(l),
     });
   }
 });

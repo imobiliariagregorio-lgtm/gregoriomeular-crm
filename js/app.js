@@ -8952,6 +8952,7 @@ const MODELOS_DOC = [
     id: 'recibo_comissao',
     arquivo: null,
     somenteGestao: true,
+    compacto: true,
     titulo: 'Recibo de Comissão do Corretor',
     descricao: 'Somente gerência e administração. Recibo timbrado para o corretor assinar ao receber comissão (adiantamento de 30% ou saldo de 70%), com o imposto proporcional discriminado e a regra de estorno. Também sai pronto pelo botão "Recibo" em Negócios › Comissões.',
     nomeArquivoTag: 'corretor_nome',
@@ -8991,6 +8992,7 @@ const MODELOS_DOC = [
       { tag: 'retencoes_valor', rotulo: 'Retenções obrigatórias por lei (R$), se houver', default: '0,00' },
       { tag: 'data_pagamento', rotulo: 'Data do pagamento', tipo: 'date' },
       { tag: 'forma_pagamento', rotulo: 'Forma de pagamento', full: true, default: 'PIX' },
+      { tag: 'observacao_recibo', rotulo: 'Observação (honorário total, comissão total e o que ainda falta pagar — preenchida automaticamente pelo botão Recibo)', tipo: 'textarea', linhas: 4 },
     ],
   },
   {

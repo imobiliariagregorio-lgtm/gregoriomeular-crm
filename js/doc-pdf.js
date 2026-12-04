@@ -734,6 +734,7 @@
       par('Forma de pagamento: {forma_pagamento}.', { margin: [0, 0, 0, 6] }),
       par('Regra aplicada: minha participação é calculada sobre os honorários totais do negócio. 30% dela é adiantado na assinatura do compromisso de compra e venda gerado no CRM, somente sobre os honorários já recebidos pela imobiliária, sem desconto de imposto; os 70% restantes são pagos na conclusão da venda, descontada apenas a parte proporcional do imposto de 6% recolhido pela imobiliária sobre o honorário total. Dispensada a emissão de nota fiscal.', { margin: [0, 0, 0, 6] }),
       par('Estou ciente de que o adiantamento é faculdade da imobiliária e de que, cancelada a venda ou tornada indevida a comissão, devolverei o valor recebido em até 10 (dez) dias da notificação, autorizada a compensação com comissões futuras.', { margin: [0, 0, 0, 6] }),
+      par('{#observacao_recibo}Observação: {observacao_recibo}{/observacao_recibo}', { margin: [0, 0, 0, 6] }),
       par('Pelo que firmo o presente recibo em 2 (duas) vias de igual teor.', { margin: [0, 6, 0, 4] }),
       assinaturas(['{corretor_nome} — CPF {corretor_cpf}', 'IMOBILIÁRIA — {imobiliaria_nome}']),
     ],
