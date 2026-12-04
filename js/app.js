@@ -8949,6 +8949,51 @@ const MODELOS_DOC = [
     ],
   },
   {
+    id: 'recibo_comissao',
+    arquivo: null,
+    somenteGestao: true,
+    titulo: 'Recibo de Comissão do Corretor',
+    descricao: 'Somente gerência e administração. Recibo timbrado para o corretor assinar ao receber comissão (adiantamento de 30% ou saldo de 70%), com o imposto proporcional discriminado e a regra de estorno. Também sai pronto pelo botão "Recibo" em Negócios › Comissões.',
+    nomeArquivoTag: 'corretor_nome',
+    computar(dados) {
+      const n = (v) => parseValorBR(v || '');
+      const base = n(dados.honorario_base);
+      const pct = n(dados.percentual_corretor);
+      const bruto = n(dados.valor_bruto);
+      const imposto = n(dados.imposto_valor);
+      const retencoes = n(dados.retencoes_valor);
+      const liquido = Math.round((bruto - imposto - retencoes) * 100) / 100;
+      const linhas = [
+        `Honorários (base desta parcela) | ${formatValorBR(base)}`,
+        `Sua participação (${formatValorBR(pct).replace(',00', '')}%) | ${formatValorBR(Math.round(base * pct) / 100)}`,
+        `Valor desta parcela (bruto) | ${formatValorBR(bruto)}`,
+        `(−) Imposto proporcional${imposto ? '' : ' (só no saldo de 70%)'} | ${formatValorBR(imposto)}`,
+      ];
+      if (retencoes) linhas.push(`(−) Retenções obrigatórias por lei | ${formatValorBR(retencoes)}`);
+      linhas.push(`Valor líquido recebido | ${formatValorBR(liquido)}`);
+      dados.itens_recibo = linhas.join('\n');
+      dados.valor_liquido = formatValorBR(liquido);
+      dados.valor_liquido_extenso = valorPorExtensoDoc(formatValorBR(liquido));
+      if (dados.data_pagamento && /^\d{4}-\d{2}-\d{2}$/.test(dados.data_pagamento)) {
+        const [ano, mes, dia] = dados.data_pagamento.split('-');
+        dados.data_pagamento = `${dia}/${mes}/${ano}`;
+      }
+    },
+    campos: [
+      { tag: 'corretor_nome', rotulo: 'Corretor(a) — nome completo' },
+      { tag: 'corretor_cpf', rotulo: 'CPF do corretor(a)' },
+      { tag: 'referencia_negocio', rotulo: 'Negócio (ex.: VEN-038 · venda R$ 116.000,00)', full: true },
+      { tag: 'etapa_comissao', rotulo: 'Referente a', full: true, default: 'adiantamento de 30% sobre os honorários recebidos' },
+      { tag: 'honorario_base', rotulo: 'Honorários (base desta parcela, R$)' },
+      { tag: 'percentual_corretor', rotulo: 'Participação do corretor (%)', default: '30' },
+      { tag: 'valor_bruto', rotulo: 'Valor desta parcela — bruto (R$)' },
+      { tag: 'imposto_valor', rotulo: 'Imposto proporcional descontado (R$) — só no saldo de 70%', default: '0,00' },
+      { tag: 'retencoes_valor', rotulo: 'Retenções obrigatórias por lei (R$), se houver', default: '0,00' },
+      { tag: 'data_pagamento', rotulo: 'Data do pagamento', tipo: 'date' },
+      { tag: 'forma_pagamento', rotulo: 'Forma de pagamento', full: true, default: 'PIX' },
+    ],
+  },
+  {
     id: 'parceria',
     arquivo: 'contrato_parceria_imobiliarias.docx',
     titulo: 'Contrato de Parceria (imobiliária ou corretor autônomo)',
@@ -10002,7 +10047,7 @@ async function loadGeradorView() {
     <p class="doc-modelos-ajuda full">${podeVerFinanceiro
       ? 'Escolha um modelo, preencha os dados e gere o documento em PDF, pronto para assinatura. Gerente e administrador podem editar o texto de qualquer modelo em "Editar texto".'
       : 'Escolha um modelo, preencha os dados e gere o documento em PDF, pronto para assinatura. O download fica disponível após gerar.'}</p>
-  ` + MODELOS_DOC.map((m) => {
+  ` + MODELOS_DOC.filter((m) => !m.somenteGestao || podeVerFinanceiro).map((m) => {
     const personalizado = modelosPersonalizadosSet.has(m.id);
     return `
     <div class="doc-modelo-card">
@@ -10046,6 +10091,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.dataset.action === 'doc-gerar') {
     const modelo = MODELOS_DOC.find((m) => m.id === e.target.dataset.id);
     if (!modelo) return;
+    if (modelo.somenteGestao && !podeVerFinanceiro) { toast('Somente gerente e administrador podem emitir este documento.', true); return; }
     openModal(documentoDocForm(modelo), { wide: true });
     bindDocumentoDocForm(modelo);
   }
@@ -11393,3 +11439,22 @@ async function carregarInstituicoes() {
 // INIT
 // =====================================================================
 checkSession();
+
+// Abre o Recibo de Comissão já preenchido (chamado em Negócios › Comissões). Só gestão.
+window.abrirReciboComissao = async function (valores) {
+  if (!podeVerFinanceiro) { toast('Somente gerente e administrador podem emitir este documento.', true); return; }
+  if (!configSiteDocCache) {
+    const { data } = await supabase.from('config_site').select('*').eq('id', 1).maybeSingle();
+    configSiteDocCache = data || {};
+  }
+  // CPF do corretor: busca no cadastro de pessoas pelo nome, se existir.
+  if (valores?.corretor_nome && !valores.corretor_cpf) {
+    const { data: pes } = await supabase.from('pessoas').select('cpf_cnpj').ilike('nome', valores.corretor_nome).limit(1);
+    if (pes?.[0]?.cpf_cnpj) valores.corretor_cpf = pes[0].cpf_cnpj;
+  }
+  const modelo = MODELOS_DOC.find((m) => m.id === 'recibo_comissao');
+  if (!modelo) return;
+  openModal(documentoDocForm(modelo), { wide: true });
+  bindDocumentoDocForm(modelo);
+  Object.entries(valores || {}).forEach(([tag, v]) => { const el = $('#doc-' + tag); if (el && v != null) el.value = v; });
+};

@@ -61,7 +61,7 @@ async function loadComissoes() {
       ${Number(l.iss) ? linhaC('(−) ISS', brlC(l.iss)) : ''}
       ${linhaC('Líquido a receber', brlC(l.valor_liquido), true)}
       ${l.observacao ? `<p class="comissao-obs">${escC(l.observacao)}</p>` : ''}
-      ${gestao ? `<button class="btn btn-ghost btn-sm" type="button" data-extrato-editar="${l.id}">Editar</button>` : ''}
+      ${gestao ? `<button class="btn btn-ghost btn-sm" type="button" data-extrato-editar="${l.id}">Editar</button> <button class="btn btn-ghost btn-sm" type="button" data-extrato-recibo="${l.id}">🧾 Recibo</button>` : ''}
     </article>`;
   }).join('') + '<p class="comissao-obs">Regra: sua parte sai dos honorários totais. 30% dela é adiantado na assinatura do compromisso de compra e venda gerado no CRM, sempre só sobre o que já entrou; os 70% são pagos na conclusão da venda. A imobiliária paga 6% de imposto sobre o honorário total e você arca só com a parte proporcional à sua porcentagem, descontada no saldo de 70%. Você não precisa emitir nota fiscal.</p>'
     : '<p class="empty-state">Nenhum lançamento de comissão ainda.</p>';
@@ -147,4 +147,16 @@ $('#novoExtratoBtn').addEventListener('click', () => abrirExtratoForm());
 $('#comissoesExtrato').addEventListener('click', (e) => {
   const id = e.target.dataset?.extratoEditar;
   if (id) abrirExtratoForm(extratoCache.find((l) => l.id === id));
+  const rid = e.target.dataset?.extratoRecibo;
+  if (rid) {
+    const l = extratoCache.find((x) => x.id === rid);
+    if (!l) return;
+    const v = (x) => Number(x || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    window.abrirReciboComissao?.({
+      corretor_nome: l.usuarios?.nome || '', referencia_negocio: l.referencia, etapa_comissao: (l.etapa || '').toLowerCase(),
+      honorario_base: v(l.honorario_base), percentual_corretor: String(Number(l.percentual_corretor)), valor_bruto: v(l.valor_bruto),
+      imposto_valor: v(l.imposto_valor), retencoes_valor: v(Number(l.inss || 0) + Number(l.irrf || 0) + Number(l.iss || 0)),
+      data_pagamento: l.data_pagamento || new Date().toISOString().slice(0, 10),
+    });
+  }
 });
