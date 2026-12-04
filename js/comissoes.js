@@ -6,6 +6,8 @@ const COMISSAO_STATUS = { aguardando: '⏳ Aguardando condição', liberado: '�
 // Teto do salário de contribuição do INSS (2026) — atualizar a cada ano.
 const INSS_TETO = 8475.55;
 let extratoCache = [];
+// Imposto descontado no saldo de 70%: 6% sobre a parte total do corretor.
+const IMPOSTO_SALDO = (honorario, parte, pct) => cent(parte * pct / 100);
 
 const brlC = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const escC = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,24 +42,23 @@ async function loadComissoes() {
     ['A receber (líquido)', soma((l) => ['aguardando', 'liberado'].includes(l.status))],
     ['Já pago (líquido)', soma((l) => l.status === 'pago')],
     ['Total bruto', soma(ativos, 'valor_bruto')],
-    ['Retenções (INSS + IRRF + ISS)', soma(ativos, 'inss') + soma(ativos, 'irrf') + soma(ativos, 'iss')],
+    ['Impostos e retenções', soma(ativos, 'imposto_valor') + soma(ativos, 'inss') + soma(ativos, 'irrf') + soma(ativos, 'iss')],
   ].map(([r, v]) => `<div class="about-card"><strong>${brlC(v)}</strong><span>${r}</span></div>`).join('');
 
   wrap.innerHTML = extratoCache.length ? extratoCache.map((l) => {
-    const imposto = cent(l.honorario_base * l.imposto_percentual / 100);
-    const base = cent(l.honorario_base - imposto);
+    const parte = cent(l.honorario_base * l.percentual_corretor / 100);
+    const imposto = Number(l.imposto_valor || 0);
     return `<article class="panel comissao-card">
       <p class="comissao-ref">${escC(l.referencia)}${gestao ? ' · ' + escC(l.usuarios?.nome) : ''}</p>
       <h3>${escC(l.etapa)}</h3>
       <p class="comissao-status">${COMISSAO_STATUS[l.status] || escC(l.status)}${l.data_pagamento ? ' em ' + dataC(l.data_pagamento) : ''}</p>
       ${linhaC('Honorários (base)', brlC(l.honorario_base))}
-      ${linhaC(`(−) Imposto sobre honorários ${Number(l.imposto_percentual).toLocaleString('pt-BR')}%`, brlC(imposto))}
-      ${linhaC('Honorários líquidos', brlC(base))}
-      ${linhaC(`Sua parte (${Number(l.percentual_corretor).toLocaleString('pt-BR')}%)`, brlC(cent(base * l.percentual_corretor / 100)))}
+      ${linhaC(`Sua parte (${Number(l.percentual_corretor).toLocaleString('pt-BR')}%)`, brlC(parte))}
       ${linhaC('Valor desta parcela (bruto)', brlC(l.valor_bruto), true)}
-      ${linhaC('(−) INSS', brlC(l.inss))}
-      ${linhaC('(−) IRRF', brlC(l.irrf))}
-      ${linhaC('(−) ISS', brlC(l.iss))}
+      ${imposto ? linhaC(`(−) Imposto ${Number(l.imposto_percentual).toLocaleString('pt-BR')}% (descontado só no saldo de 70%)`, brlC(imposto)) : linhaC('(−) Imposto', 'só no saldo de 70%')}
+      ${Number(l.inss) ? linhaC('(−) INSS', brlC(l.inss)) : ''}
+      ${Number(l.irrf) ? linhaC('(−) IRRF', brlC(l.irrf)) : ''}
+      ${Number(l.iss) ? linhaC('(−) ISS', brlC(l.iss)) : ''}
       ${linhaC('Líquido a receber', brlC(l.valor_liquido), true)}
       ${l.observacao ? `<p class="comissao-obs">${escC(l.observacao)}</p>` : ''}
       ${gestao ? `<button class="btn btn-ghost btn-sm" type="button" data-extrato-editar="${l.id}">Editar</button>` : ''}
@@ -70,7 +71,7 @@ async function loadComissoes() {
     $('#comissoesContratos').innerHTML = '<h2 class="comissao-sub">Seus negócios</h2>' + lista.map((c) => `<article class="panel comissao-card">
       <p class="comissao-ref">${c.tipo === 'venda' ? 'Venda' : 'Locação'} · ${escC(c.imovel)}</p>
       ${linhaC('Valor do negócio', brlC(c.valor_negocio))}
-      ${c.base_liquida != null ? linhaC('Honorários líquidos (base)', brlC(c.base_liquida)) : ''}
+      ${c.base_liquida != null ? linhaC('Honorários (base)', brlC(c.base_liquida)) : ''}
       ${linhaC(`Sua comissão${c.percentual != null ? ` (${Number(c.percentual).toLocaleString('pt-BR')}%)` : ''}, antes das retenções`, brlC(c.comissao), true)}
       ${linhaC('Situação', c.status === 'pago' ? '✅ Paga em ' + dataC(c.data_recebimento) : '⏳ Pendente')}
     </article>`).join('');
@@ -89,11 +90,12 @@ async function abrirExtratoForm(l = {}) {
       <div class="form-row full"><label>Negócio</label><select id="ex-contrato" required ${l.id ? 'disabled' : ''}><option value="">Selecione...</option>
         ${(contratos || []).map((c) => `<option value="${c.id}" ${c.id === l.contrato_id ? 'selected' : ''}>${escC(c.imoveis?.codigo || c.imoveis?.titulo || c.tipo)} · ${brlC(c.valor)} · ${escC(c.usuarios?.nome)}</option>`).join('')}</select></div>
       <div class="form-row full"><label>Etapa</label><input id="ex-etapa" required value="${escC(l.etapa)}" placeholder="Ex.: Adiantamento 30% sobre o sinal"></div>
-      ${campo('ex-base', 'Honorários recebidos (R$)', l.honorario_base)}
-      ${campo('ex-imposto', 'Imposto sobre honorários (%)', l.imposto_percentual ?? 6)}
+      ${campo('ex-base', 'Honorários (base desta parcela, R$)', l.honorario_base)}
       ${campo('ex-pct', 'Parte do corretor (%)', l.percentual_corretor ?? 30)}
-      ${campo('ex-libera', 'Liberar desta parte (%)', l.id ? '' : 30)}
+      ${campo('ex-libera', 'Liberar desta parte (%) — 30 adiantamento / 70 saldo', l.id ? '' : 30)}
       ${campo('ex-bruto', 'Bruto desta parcela (R$)', l.valor_bruto)}
+      ${campo('ex-imposto', 'Imposto (%) — só no saldo de 70%', l.imposto_percentual ?? 6)}
+      ${campo('ex-impval', 'Imposto descontado nesta parcela (R$)', l.imposto_valor ?? 0)}
       ${campo('ex-inss', 'INSS (R$) — RPA', l.inss ?? 0)}
       ${campo('ex-irrf', 'IRRF (R$)', l.irrf ?? 0)}
       ${campo('ex-iss', 'ISS (R$)', l.iss ?? 0)}
@@ -104,14 +106,18 @@ async function abrirExtratoForm(l = {}) {
     </form>`);
 
   const n = (id) => Number($('#' + id).value) || 0;
+  // Regra: parte do corretor sobre honorários brutos; 30% adiantado, 70% no saldo.
+  // O imposto é descontado só no saldo (parcela de 70%), sobre a parte total do corretor.
   const recalcular = (e) => {
-    if (e.target.id !== 'ex-bruto') {
-      if (!n('ex-libera')) return;
-      $('#ex-bruto').value = cent(cent(cent(n('ex-base') * (1 - n('ex-imposto') / 100)) * n('ex-pct') / 100) * n('ex-libera') / 100).toFixed(2);
+    const parte = cent(n('ex-base') * n('ex-pct') / 100);
+    if (e.target.id !== 'ex-bruto' && e.target.id !== 'ex-impval' && n('ex-libera')) {
+      $('#ex-bruto').value = cent(parte * n('ex-libera') / 100).toFixed(2);
     }
-    $('#ex-inss').value = cent(Math.min(n('ex-bruto'), INSS_TETO) * 0.11).toFixed(2);
+    if (e.target.id !== 'ex-impval') {
+      $('#ex-impval').value = (n('ex-libera') >= 70 ? IMPOSTO_SALDO(n('ex-base'), parte, n('ex-imposto')) : 0).toFixed(2);
+    }
   };
-  ['ex-base', 'ex-imposto', 'ex-pct', 'ex-libera', 'ex-bruto'].forEach((id) => $('#' + id).addEventListener('input', recalcular));
+  ['ex-base', 'ex-imposto', 'ex-pct', 'ex-libera', 'ex-bruto', 'ex-impval'].forEach((id) => $('#' + id).addEventListener('input', recalcular));
 
   $('#extratoForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -120,7 +126,7 @@ async function abrirExtratoForm(l = {}) {
     if (status === 'pago' && !$('#ex-data').value) { toast('Informe a data do pagamento.', true); return; }
     const reg = {
       etapa: $('#ex-etapa').value.trim(), honorario_base: n('ex-base'), imposto_percentual: n('ex-imposto'), percentual_corretor: n('ex-pct'),
-      valor_bruto: n('ex-bruto'), inss: n('ex-inss'), irrf: n('ex-irrf'), iss: n('ex-iss'), status,
+      valor_bruto: n('ex-bruto'), imposto_valor: n('ex-impval'), inss: n('ex-inss'), irrf: n('ex-irrf'), iss: n('ex-iss'), status,
       data_pagamento: status === 'pago' ? $('#ex-data').value : null, observacao: $('#ex-obs').value.trim() || null,
     };
     if (!l.id) {
