@@ -885,3 +885,25 @@ html[data-theme="claro"] .bot-toggle{ color:#FFFFFF; }
 .ficha-linha strong{text-align:right;font-weight:600;}
 .ficha-acoes{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
 @media(max-width:600px){.ficha-topo{flex-direction:column;align-items:flex-start}.ficha-linha{flex-direction:column;gap:0}.ficha-linha strong{text-align:left}}
+
+/* ===== Comissões ===== */
+.comissao-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px;}
+.comissao-card{margin-bottom:12px;max-width:640px;}
+.comissao-card h3{font-size:1rem;margin:2px 0;}
+.comissao-ref{font-size:.78rem;color:var(--orange);margin:0;}
+.comissao-status{font-size:.82rem;margin:0 0 8px;}
+.comissao-linha{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.18);font-size:.85rem;}
+.comissao-linha span:last-child{white-space:nowrap;}
+.comissao-linha.forte{font-weight:700;}
+.comissao-obs{font-size:.78rem;color:var(--gray-text);margin:8px 0;max-width:640px;}
+.comissao-sub{font-size:1.05rem;margin:18px 0 10px;}
+.comissao-regras-box{margin-top:18px;}
+.comissao-regras-box summary{cursor:pointer;font-weight:700;}
+.regras-comissao h3{font-size:.95rem;margin:16px 0 6px;}
+.regras-comissao table{width:100%;border-collapse:collapse;font-size:.84rem;}
+.regras-comissao th,.regras-comissao td{text-align:left;padding:6px 8px;border:1px solid rgba(128,128,128,.28);vertical-align:top;}
+.regras-comissao p,.regras-comissao li{font-size:.86rem;}
+.regras-comissao ul{padding-left:18px;}
+.regras-comissao table{min-width:0;table-layout:fixed;}
+.regras-comissao th,.regras-comissao td{white-space:normal;overflow-wrap:break-word;}
+.regras-comissao th:last-child,.regras-comissao td:last-child{width:30%;}

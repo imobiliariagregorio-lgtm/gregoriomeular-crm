@@ -289,7 +289,7 @@ $('#forgotForm').addEventListener('submit', async (e) => {
 // =====================================================================
 // NAVEGAÇÃO ENTRE VIEWS
 // =====================================================================
-const VIEWS = ['dashboard', 'leads', 'oferta_ativa', 'funil', 'captacao', 'imoveis', 'pessoas', 'visitas', 'vistorias', 'contratos', 'gerador', 'historico_docs', 'financeiro', 'relatorios', 'auditoria', 'equipe', 'depoimentos', 'hero', 'momentos', 'site', 'tutorial', 'aprovacoes', 'treinamento', 'consorcios'];
+const VIEWS = ['dashboard', 'leads', 'oferta_ativa', 'funil', 'captacao', 'imoveis', 'pessoas', 'visitas', 'vistorias', 'contratos', 'gerador', 'historico_docs', 'financeiro', 'relatorios', 'auditoria', 'equipe', 'depoimentos', 'hero', 'momentos', 'site', 'tutorial', 'aprovacoes', 'treinamento', 'consorcios', 'comissoes'];
 
 function navigateTo(view) {
   VIEWS.forEach((v) => { $(`#view-${v}`).hidden = v !== view; });
@@ -327,6 +327,7 @@ function navigateTo(view) {
   if (view === 'tutorial') carregarTutorial();
   if (view === 'aprovacoes') loadAprovacoes();
   if (view === 'treinamento') iniciarTreinamento();
+  if (view === 'comissoes') loadComissoes();
 }
 
 $$('.nav-item').forEach((btn) => btn.addEventListener('click', () => { if (!btn.dataset.view) return; limparFiltrosAlerta(); navigateTo(btn.dataset.view); }));

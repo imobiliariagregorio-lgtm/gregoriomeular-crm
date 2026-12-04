@@ -1,0 +1,144 @@
+// =====================================================================
+// COMISSÕES — extrato do corretor (cada um vê só o seu; RLS no banco)
+// Gestão (admin/gerente) vê todos e faz os lançamentos.
+// =====================================================================
+const COMISSAO_STATUS = { aguardando: '⏳ Aguardando condição', liberado: '🟠 Liberado p/ pagamento', pago: '✅ Pago', cancelado: '✖ Cancelado' };
+// Teto do salário de contribuição do INSS (2026) — atualizar a cada ano.
+const INSS_TETO = 8475.55;
+let extratoCache = [];
+
+const brlC = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const escC = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dataC = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('pt-BR') : '—';
+const cent = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
+const linhaC = (rotulo, valor, forte) => `<div class="comissao-linha${forte ? ' forte' : ''}"><span>${rotulo}</span><span>${valor}</span></div>`;
+
+async function loadComissoes() {
+  const gestao = podeVerFinanceiro;
+  $('#comissoesTitulo').textContent = gestao ? '💵 Comissões dos corretores' : '💵 Minhas comissões';
+  $('#novoExtratoBtn').hidden = !gestao;
+  $('#comissoesRegras').innerHTML = $('#regrasComissaoTexto')?.innerHTML || '';
+  $('#comissoesRegras').className = 'regras-comissao';
+  const wrap = $('#comissoesExtrato');
+  wrap.innerHTML = '<p class="empty-state">Carregando...</p>';
+  $('#comissoesResumo').innerHTML = '';
+  $('#comissoesContratos').innerHTML = '';
+
+  let consulta = supabase.from('comissao_extrato').select('*, usuarios(nome)').order('referencia').order('ordem');
+  // Corretor: o banco já restringe; o filtro aqui só reforça.
+  if (!gestao) consulta = consulta.eq('corretor_id', currentUsuario?.id);
+  const [{ data, error }, contratos] = await Promise.all([
+    consulta,
+    gestao ? Promise.resolve({ data: [] }) : supabase.rpc('minhas_comissoes_contratos'),
+  ]);
+  if (error || contratos.error) { wrap.innerHTML = '<p class="empty-state">Erro ao carregar comissões.</p>'; console.error(error || contratos.error); return; }
+  extratoCache = data || [];
+
+  const soma = (f, campo = 'valor_liquido') => extratoCache.filter(f).reduce((s, l) => s + Number(l[campo] || 0), 0);
+  const ativos = (l) => l.status !== 'cancelado';
+  $('#comissoesResumo').innerHTML = [
+    ['A receber (líquido)', soma((l) => ['aguardando', 'liberado'].includes(l.status))],
+    ['Já pago (líquido)', soma((l) => l.status === 'pago')],
+    ['Total bruto', soma(ativos, 'valor_bruto')],
+    ['Retenções (INSS + IRRF + ISS)', soma(ativos, 'inss') + soma(ativos, 'irrf') + soma(ativos, 'iss')],
+  ].map(([r, v]) => `<div class="about-card"><strong>${brlC(v)}</strong><span>${r}</span></div>`).join('');
+
+  wrap.innerHTML = extratoCache.length ? extratoCache.map((l) => {
+    const imposto = cent(l.honorario_base * l.imposto_percentual / 100);
+    const base = cent(l.honorario_base - imposto);
+    return `<article class="panel comissao-card">
+      <p class="comissao-ref">${escC(l.referencia)}${gestao ? ' · ' + escC(l.usuarios?.nome) : ''}</p>
+      <h3>${escC(l.etapa)}</h3>
+      <p class="comissao-status">${COMISSAO_STATUS[l.status] || escC(l.status)}${l.data_pagamento ? ' em ' + dataC(l.data_pagamento) : ''}</p>
+      ${linhaC('Honorários (base)', brlC(l.honorario_base))}
+      ${linhaC(`(−) Imposto sobre honorários ${Number(l.imposto_percentual).toLocaleString('pt-BR')}%`, brlC(imposto))}
+      ${linhaC('Honorários líquidos', brlC(base))}
+      ${linhaC(`Sua parte (${Number(l.percentual_corretor).toLocaleString('pt-BR')}%)`, brlC(cent(base * l.percentual_corretor / 100)))}
+      ${linhaC('Valor desta parcela (bruto)', brlC(l.valor_bruto), true)}
+      ${linhaC('(−) INSS', brlC(l.inss))}
+      ${linhaC('(−) IRRF', brlC(l.irrf))}
+      ${linhaC('(−) ISS', brlC(l.iss))}
+      ${linhaC('Líquido a receber', brlC(l.valor_liquido), true)}
+      ${l.observacao ? `<p class="comissao-obs">${escC(l.observacao)}</p>` : ''}
+      ${gestao ? `<button class="btn btn-ghost btn-sm" type="button" data-extrato-editar="${l.id}">Editar</button>` : ''}
+    </article>`;
+  }).join('') + '<p class="comissao-obs">Impostos são estimativas até a emissão da nota ou do RPA. IRRF e teto do INSS consideram o total pago no mês; ISS depende do município.</p>'
+    : '<p class="empty-state">Nenhum lançamento de comissão ainda.</p>';
+
+  const lista = contratos.data || [];
+  if (lista.length) {
+    $('#comissoesContratos').innerHTML = '<h2 class="comissao-sub">Seus negócios</h2>' + lista.map((c) => `<article class="panel comissao-card">
+      <p class="comissao-ref">${c.tipo === 'venda' ? 'Venda' : 'Locação'} · ${escC(c.imovel)}</p>
+      ${linhaC('Valor do negócio', brlC(c.valor_negocio))}
+      ${c.base_liquida != null ? linhaC('Honorários líquidos (base)', brlC(c.base_liquida)) : ''}
+      ${linhaC(`Sua comissão${c.percentual != null ? ` (${Number(c.percentual).toLocaleString('pt-BR')}%)` : ''}, antes das retenções`, brlC(c.comissao), true)}
+      ${linhaC('Situação', c.status === 'pago' ? '✅ Paga em ' + dataC(c.data_recebimento) : '⏳ Pendente')}
+    </article>`).join('');
+  }
+}
+
+async function abrirExtratoForm(l = {}) {
+  const { data: contratos, error } = await supabase.from('contratos')
+    .select('id, tipo, valor, corretor_id, imoveis(codigo, titulo), usuarios(nome)')
+    .not('corretor_id', 'is', null).order('criado_em', { ascending: false });
+  if (error) { toast('Não foi possível carregar os negócios.', true); return; }
+  const campo = (id, rotulo, valor, tipo = 'number', extra = 'step="0.01" min="0"') =>
+    `<div class="form-row"><label>${rotulo}</label><input type="${tipo}" id="${id}" value="${escC(valor ?? '')}" ${tipo === 'number' ? extra : ''}></div>`;
+  openModal(`<h2>${l.id ? 'Editar' : 'Novo'} lançamento de comissão</h2>
+    <form id="extratoForm" class="modal-form">
+      <div class="form-row full"><label>Negócio</label><select id="ex-contrato" required ${l.id ? 'disabled' : ''}><option value="">Selecione...</option>
+        ${(contratos || []).map((c) => `<option value="${c.id}" ${c.id === l.contrato_id ? 'selected' : ''}>${escC(c.imoveis?.codigo || c.imoveis?.titulo || c.tipo)} · ${brlC(c.valor)} · ${escC(c.usuarios?.nome)}</option>`).join('')}</select></div>
+      <div class="form-row full"><label>Etapa</label><input id="ex-etapa" required value="${escC(l.etapa)}" placeholder="Ex.: Adiantamento 30% sobre o sinal"></div>
+      ${campo('ex-base', 'Honorários recebidos (R$)', l.honorario_base)}
+      ${campo('ex-imposto', 'Imposto sobre honorários (%)', l.imposto_percentual ?? 6)}
+      ${campo('ex-pct', 'Parte do corretor (%)', l.percentual_corretor ?? 30)}
+      ${campo('ex-libera', 'Liberar desta parte (%)', l.id ? '' : 30)}
+      ${campo('ex-bruto', 'Bruto desta parcela (R$)', l.valor_bruto)}
+      ${campo('ex-inss', 'INSS (R$) — RPA', l.inss ?? 0)}
+      ${campo('ex-irrf', 'IRRF (R$)', l.irrf ?? 0)}
+      ${campo('ex-iss', 'ISS (R$)', l.iss ?? 0)}
+      <div class="form-row"><label>Situação</label><select id="ex-status">${Object.entries(COMISSAO_STATUS).map(([k, v]) => `<option value="${k}" ${k === (l.status || 'aguardando') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      ${campo('ex-data', 'Data do pagamento', l.data_pagamento, 'date')}
+      <div class="form-row full"><label>Observação (o corretor vê)</label><textarea id="ex-obs" rows="3">${escC(l.observacao)}</textarea></div>
+      <div class="modal-actions"><button type="submit" class="btn btn-primary">Salvar</button></div>
+    </form>`);
+
+  const n = (id) => Number($('#' + id).value) || 0;
+  const recalcular = (e) => {
+    if (e.target.id !== 'ex-bruto') {
+      if (!n('ex-libera')) return;
+      $('#ex-bruto').value = cent(cent(cent(n('ex-base') * (1 - n('ex-imposto') / 100)) * n('ex-pct') / 100) * n('ex-libera') / 100).toFixed(2);
+    }
+    $('#ex-inss').value = cent(Math.min(n('ex-bruto'), INSS_TETO) * 0.11).toFixed(2);
+  };
+  ['ex-base', 'ex-imposto', 'ex-pct', 'ex-libera', 'ex-bruto'].forEach((id) => $('#' + id).addEventListener('input', recalcular));
+
+  $('#extratoForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const c = (contratos || []).find((x) => x.id === $('#ex-contrato').value);
+    const status = $('#ex-status').value;
+    if (status === 'pago' && !$('#ex-data').value) { toast('Informe a data do pagamento.', true); return; }
+    const reg = {
+      etapa: $('#ex-etapa').value.trim(), honorario_base: n('ex-base'), imposto_percentual: n('ex-imposto'), percentual_corretor: n('ex-pct'),
+      valor_bruto: n('ex-bruto'), inss: n('ex-inss'), irrf: n('ex-irrf'), iss: n('ex-iss'), status,
+      data_pagamento: status === 'pago' ? $('#ex-data').value : null, observacao: $('#ex-obs').value.trim() || null,
+    };
+    if (!l.id) {
+      Object.assign(reg, {
+        contrato_id: c.id, corretor_id: c.corretor_id,
+        referencia: `${c.imoveis?.codigo || c.imoveis?.titulo || c.tipo} · ${c.tipo === 'venda' ? 'venda' : 'locação'} ${brlC(c.valor)}`,
+        ordem: extratoCache.filter((x) => x.contrato_id === c.id).length + 1,
+      });
+    }
+    const q = supabase.from('comissao_extrato');
+    const { error: erro } = l.id ? await q.update(reg).eq('id', l.id) : await q.insert(reg);
+    if (erro) { toast('Não foi possível salvar o lançamento.', true); console.error(erro); return; }
+    closeModal(); toast('Lançamento salvo.'); loadComissoes();
+  });
+}
+
+$('#novoExtratoBtn').addEventListener('click', () => abrirExtratoForm());
+$('#comissoesExtrato').addEventListener('click', (e) => {
+  const id = e.target.dataset?.extratoEditar;
+  if (id) abrirExtratoForm(extratoCache.find((l) => l.id === id));
+});

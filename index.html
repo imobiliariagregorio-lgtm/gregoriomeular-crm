@@ -92,6 +92,7 @@
         <button class="topnav-trigger" data-group-trigger="negocios">📄 Negócios <span class="caret">▾</span></button>
         <div class="topnav-dropdown" data-group-panel="negocios">
           <button class="nav-item" data-view="gerador">📝 Gerar Documentos</button>
+          <button class="nav-item" data-view="comissoes">💵 Comissões</button>
           <button class="nav-item nav-financeiro" data-view="contratos" hidden>📄 Contratos</button>
           <button class="nav-item nav-financeiro" data-view="financeiro" hidden>💰 Financeiro</button>
         </div>
@@ -729,6 +730,18 @@
       <div class="tutorial-content" id="tutorialContent"></div>
     </section>
 
+    <!-- ===== COMISSÕES ===== -->
+    <section class="view" id="view-comissoes" hidden>
+      <div class="view-head">
+        <div><h1 id="comissoesTitulo">💵 Minhas comissões</h1><p>Valores, impostos descontados e o que falta para liberar.</p></div>
+        <button class="btn btn-primary" id="novoExtratoBtn" type="button" hidden>+ Lançamento</button>
+      </div>
+      <div class="comissao-resumo" id="comissoesResumo"></div>
+      <div id="comissoesExtrato"></div>
+      <div id="comissoesContratos"></div>
+      <details class="panel comissao-regras-box"><summary>📘 Regras de comissão</summary><div id="comissoesRegras"></div></details>
+    </section>
+
     <!-- ===== TREINAMENTO ===== -->
     <section class="view" id="view-treinamento" hidden>
       <div class="view-head">
@@ -743,6 +756,7 @@
       <li>
         <a href="#corretor">Corretor de imóveis</a>
       </li>
+      <li><a href="#comissoes-regras">Regras de comissão</a></li>
       <li>
         <a href="#marketing">Marketing</a>
         <div class="nav-people">André</div>
@@ -812,7 +826,7 @@
 
       <h3 class="block-title">Seu acesso</h3>
       <div class="access-grid">
-        <div class="access-box"><b>Aparece pra você</b>Dashboard, Leads, Oferta Ativa, Funil de Vendas, Funil de Captação, Visitas, Imóveis, Pessoas, Vistorias, Gerar Documentos, Simulador de Parcelas, Consultor de Produto, Equipe, Depoimentos, Fotos do Site, Momentos, Aprovações, Histórico de Documentos, Conteúdo do Site, Ajuda. Você também pode excluir fotos do site e integrantes da equipe (imóveis e pessoas só o gerente exclui; imóveis alugados só a gerência vê), ver e editar leads e negócios dos outros corretores, editar processos da aba Aprovações e alterar o espelhamento para portais.</div>
+        <div class="access-box"><b>Aparece pra você</b>Dashboard, Leads, Oferta Ativa, Funil de Vendas, Funil de Captação, Visitas, Imóveis, Pessoas, Vistorias, Gerar Documentos, Simulador de Parcelas, Consultor de Produto, Comissões (só as suas), Equipe, Depoimentos, Fotos do Site, Momentos, Aprovações, Histórico de Documentos, Conteúdo do Site, Ajuda. Você também pode excluir fotos do site e integrantes da equipe (imóveis e pessoas só o gerente exclui; imóveis alugados só a gerência vê), ver e editar leads e negócios dos outros corretores, editar processos da aba Aprovações e alterar o espelhamento para portais.</div>
         <div class="access-box deny"><b>Não aparece</b>Contratos, Financeiro, Relatórios e Auditoria. Isso é de administrador e gerente.</div>
       </div>
 
@@ -927,6 +941,57 @@
         <b>Exercício prático</b>
         <p class="prompt">"Chegou um lead pelo WhatsApp: família procurando casa de 3 quartos até R$ 350 mil em Fazenda Rio Grande."</p>
         <p class="flow">Cadastre o lead → registre a primeira interação → encontre dois imóveis que batem com o pedido → gere a Ficha PDF de um deles → agende a visita → depois da visita, mude o status para proposta → gere a Proposta de Compra com Sinal de Reserva em PDF.</p>
+      </div>
+    </section>
+
+    <section class="role" id="comissoes-regras">
+      <p class="role-kicker">Vendas · corretor e angariador</p>
+      <h1>Regras de comissão</h1>
+      <p class="role-meta">Seu extrato fica em <b>CRM › Negócios › Comissões</b>. Vale sempre o que está no contrato e nos aditivos assinados por cada corretor.</p>
+      <div class="regras-comissao" id="regrasComissaoTexto">
+        <h3>Percentuais — venda (honorários de 6%, 5% ou 4%)</h3>
+        <table>
+          <tr><th>Situação</th><th>Sua parte</th></tr>
+          <tr><td>Sem registro no CRECI-PR: só apoio, em venda conduzida e formalizada por corretor com CRECI ativo</td><td>30%</td></tr>
+          <tr><td>Com CRECI estágio ou definitivo (negócios iniciados após comprovar por escrito)</td><td>40%</td></tr>
+        </table>
+        <h3>Angariação, locação e parceria</h3>
+        <table>
+          <tr><th>Tipo</th><th>Sua parte</th></tr>
+          <tr><td>Angariação de venda (com ou sem exclusividade), paga conforme a venda se efetiva</td><td>10%</td></tr>
+          <tr><td>Angariação de locação, só após o recebimento do 1º aluguel</td><td>10% do 1º aluguel</td></tr>
+          <tr><td>Locação por corretor com CRECI definitivo, após o 1º aluguel</td><td>20% do 1º aluguel</td></tr>
+          <tr><td>Parceria com outra imobiliária ou corretor autônomo</td><td>50% do percentual acima</td></tr>
+        </table>
+        <h3>Base de cálculo</h3>
+        <p>Honorários <b>efetivamente recebidos</b> pela imobiliária, <b>menos os impostos</b> sobre eles. Sobre a sua parte incidem as retenções do pagamento.</p>
+        <p><b>Exemplo:</b> honorários R$ 6.000 − imposto estimado de 6% = R$ 5.640. Parte de 30% = R$ 1.692. Adiantamento de 30% = R$ 507,60. INSS de 11% = R$ 55,84. Você recebe R$ 451,76.</p>
+        <h3>Adiantamento por etapa (limite acumulado)</h3>
+        <table>
+          <tr><th>Etapa</th><th>Libera</th></tr>
+          <tr><td>Só proposta aceita</td><td>0%</td></tr>
+          <tr><td>Contrato assinado e sinal pago (sem passar de metade do sinal)</td><td>até 30%</td></tr>
+          <tr><td>Crédito aprovado e certidões regulares</td><td>até 50%</td></tr>
+          <tr><td>Escritura lavrada ou registro final</td><td>saldo (100%)</td></tr>
+        </table>
+        <ul>
+          <li>O adiantamento é faculdade da imobiliária e incide só sobre o que <b>já entrou</b>.</li>
+          <li>Sem sinal pago, nada é adiantado. Antes de liberar, conferem-se certidões do vendedor e matrícula.</li>
+          <li>Venda financiada: no máximo 30% antes do crédito aprovado e da engenharia do banco.</li>
+          <li><b>Estorno:</b> venda cancelada ou comissão indevida, devolve em até 10 dias da notificação; pode ser compensado em comissões futuras.</li>
+          <li>Cada adiantamento exige recibo assinado.</li>
+        </ul>
+        <h3>Pagamento e impostos</h3>
+        <ul>
+          <li>Quintas-feiras (feriado: próximo dia útil), com Nota Fiscal ou, para quem não emite, RPA.</li>
+          <li>No RPA descontam-se só as retenções legais: INSS (11%, até o teto do mês), IRRF (conforme a tabela do mês) e ISS (conforme o município), quando cabíveis. Você recebe o comprovante.</li>
+        </ul>
+        <h3>Desligamento</h3>
+        <ul>
+          <li>Negócio concretizado antes: percentuais normais, conforme a imobiliária receber.</li>
+          <li>Em andamento, relacionado por escrito e concretizado em até 30 dias: o comissionamento é rateado 70% imobiliária e 30% corretor.</li>
+          <li>Depois disso, nada é devido, ressalvado o art. 727 do Código Civil.</li>
+        </ul>
       </div>
     </section>
 
@@ -1338,5 +1403,6 @@
 <script src="js/doc-pdf.js"></script>
 <script src="js/app.js"></script>
 <script src="js/funil-consorcio.js"></script>
+<script src="js/comissoes.js"></script>
 </body>
 </html>
