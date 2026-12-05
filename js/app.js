@@ -4386,7 +4386,7 @@ function bindImovelForm(im = {}) {
     // Observação interna (tabela privada, só equipe)
     const imovelIdObs = imovelSalvo?.id || id;
     const textoObs = $('#im-obs-interna')?.value.trim() || '';
-    if (imovelIdObs && (textoObs || obsInterna)) {
+    if (imovelIdObs && (textoObs || $('#im-obs-interna')?.defaultValue)) {
       const { error: errObs } = await supabase.from('imoveis_observacao_interna')
         .upsert({ imovel_id: imovelIdObs, texto: textoObs || null, atualizado_em: new Date().toISOString(), atualizado_por: currentUsuario?.id || null }, { onConflict: 'imovel_id' });
       if (errObs) { toast('Imóvel salvo, mas a observação interna não foi salva: ' + errObs.message, true); console.error(errObs); }
