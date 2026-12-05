@@ -3290,10 +3290,13 @@ function gerarXmlChavesNaMao(imoveis) {
 }
 
 async function imovelForm(im = {}) {
-  const [{ data: corretores }, { data: pessoas }] = await Promise.all([
+  const [{ data: corretores }, { data: pessoas }, { data: obsInternaRow }] = await Promise.all([
     supabase.from('usuarios').select('id,nome,ativo').order('nome'),
     supabase.from('pessoas').select('id,nome,telefone').order('nome'),
+    // Observação interna fica em tabela própria (só equipe logada) — nunca em imoveis, que o site público lê com select('*').
+    im.id ? supabase.from('imoveis_observacao_interna').select('texto').eq('imovel_id', im.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  const obsInterna = obsInternaRow?.texto || '';
 
   // Imóvel novo não marca nenhum portal por padrão — corretor escolhe manualmente na hora de cadastrar.
   const portaisSelecionadosImovel = im.portais_publicacao || [];
@@ -3391,6 +3394,7 @@ async function imovelForm(im = {}) {
         <textarea id="im-descricao" rows="3">${im.descricao || ''}</textarea>
       </div>
       <div class="form-row full"><label>Pontos fortes (destaques de marketing)</label><textarea id="im-pontos-fortes" rows="3" placeholder="Ex: Sala com pé-direito duplo, piscina exclusiva, acabamento em granito...">${im.pontos_fortes || ''}</textarea></div>
+      <div class="form-row full"><label>Observação interna (só a equipe vê — não aparece no site nem nos portais)</label><textarea id="im-obs-interna" rows="2" placeholder="Ex: Valor fechado, o que está incluso no aluguel, combinados com o proprietário...">${String(obsInterna).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</textarea></div>
       <div class="form-row full"><label>Características (separe por vírgula)</label><input id="im-caracteristicas" value="${(im.caracteristicas || []).join(', ')}" placeholder="Ex: Portão eletrônico, Churrasqueira, Piscina"></div>
       <div class="form-row full"><label>Cômodos (separe por vírgula)</label><input id="im-comodos" value="${(im.comodos || []).join(', ')}" placeholder="Ex: Área de serviço, Cozinha, Mezanino"></div>
       <div class="form-row full"><label>Proximidades (separe por vírgula)</label><input id="im-proximidades" value="${(im.proximidades || []).join(', ')}" placeholder="Ex: Escola, Supermercado, Farmácia"></div>
@@ -4374,11 +4378,19 @@ function bindImovelForm(im = {}) {
       }, {}),
     };
 
-    const { error } = id
-      ? await supabase.from('imoveis').update(payload).eq('id', id)
-      : await supabase.from('imoveis').insert(payload);
+    const { data: imovelSalvo, error } = id
+      ? await supabase.from('imoveis').update(payload).eq('id', id).select('id').maybeSingle()
+      : await supabase.from('imoveis').insert(payload).select('id').maybeSingle();
 
     if (error) { toast('Erro ao salvar imóvel: ' + error.message, true); console.error(error); btn.disabled = false; btn.textContent = 'Salvar'; return; }
+    // Observação interna (tabela privada, só equipe)
+    const imovelIdObs = imovelSalvo?.id || id;
+    const textoObs = $('#im-obs-interna')?.value.trim() || '';
+    if (imovelIdObs && (textoObs || obsInterna)) {
+      const { error: errObs } = await supabase.from('imoveis_observacao_interna')
+        .upsert({ imovel_id: imovelIdObs, texto: textoObs || null, atualizado_em: new Date().toISOString(), atualizado_por: currentUsuario?.id || null }, { onConflict: 'imovel_id' });
+      if (errObs) { toast('Imóvel salvo, mas a observação interna não foi salva: ' + errObs.message, true); console.error(errObs); }
+    }
     toast('Imóvel salvo com sucesso.');
     closeModal();
     loadImoveis();
