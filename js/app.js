@@ -4047,57 +4047,167 @@ function bindDesativarImovelForm() {
 function bindImovelForm(im = {}) {
   $('#cancelImovel').addEventListener('click', closeModal);
 
-  // Ao sair do campo CEP: busca o endereço oficial (ViaCEP) pra preencher os campos vazios,
-  // e já gera latitude/longitude na hora (via Edge Function, evita bloqueio de CORS do Nominatim).
-  $('#im-cep').addEventListener('blur', async () => {
+  // CEP -> endereço (ViaCEP, com BrasilAPI de reserva) e coordenadas.
+  // Antes só dependia da Edge Function (que usa Nominatim a partir de IP de servidor, frequentemente bloqueado/limitado)
+  // e, se ela não achasse nada, falhava em silêncio. Agora tenta em cascata, também direto do navegador.
+  const fetchJson = async (url, ms = 8000) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+      if (!r.ok) return null;
+      return await r.json();
+    } catch { return null; } finally { clearTimeout(t); }
+  };
+  const coordValida = (lat, lon) => {
+    const a = Number(lat), o = Number(lon);
+    // Caixa aproximada do Brasil — descarta resultados absurdos
+    return lat != null && lon != null && Number.isFinite(a) && Number.isFinite(o) && a < 6 && a > -34 && o < -33 && o > -74
+      ? { latitude: a, longitude: o } : null;
+  };
+  const nominatimCliente = async (params) => {
+    const q = new URLSearchParams({ format: 'json', limit: '1', countrycodes: 'br', 'accept-language': 'pt-BR', ...params });
+    const d = await fetchJson(`https://nominatim.openstreetmap.org/search?${q}`);
+    return Array.isArray(d) && d[0] ? coordValida(d[0].lat, d[0].lon) : null;
+  };
+  const photonCliente = async (texto) => {
+    const d = await fetchJson(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(texto)}`);
+    const c = d?.features?.[0]?.geometry?.coordinates;
+    return c ? coordValida(c[1], c[0]) : null;
+  };
+
+  async function buscarEnderecoPorCep(cep) {
+    const v = await fetchJson(`https://viacep.com.br/ws/${cep}/json/`);
+    if (v && !v.erro) return { logradouro: v.logradouro, bairro: v.bairro, cidade: v.localidade, uf: v.uf };
+    const b = await fetchJson(`https://brasilapi.com.br/api/cep/v2/${cep}`);
+    if (b && b.city) {
+      return {
+        logradouro: b.street, bairro: b.neighborhood, cidade: b.city, uf: b.state,
+        coords: coordValida(b.location?.coordinates?.latitude, b.location?.coordinates?.longitude),
+      };
+    }
+    return null;
+  }
+
+  // Devolve { latitude, longitude, precisao } ou null. precisao: endereco | rua | cep | bairro | cidade
+  async function gerarCoordenadas({ cep, endereco, numero, bairro, cidade, uf, coordsCep }) {
+    const estado = uf || 'PR';
+    const cidadeBusca = cidade || 'Fazenda Rio Grande';
+    const ruaLimpa = (endereco || '')
+      .replace(/[,\-–]?\s*\b(ap|apto|apt|apartamento|bloco|bl|casa|sala|loja|fundos)\b\.?\s*\w*/gi, '')
+      .replace(/,\s*\d+.*$/, '')
+      .trim();
+    const tentativas = [];
+    // 1) endereço completo (rua + número)
+    if (ruaLimpa && numero) {
+      tentativas.push(['endereco', () => nominatimCliente({ street: `${numero} ${ruaLimpa}`, city: cidadeBusca, state: estado })]);
+      tentativas.push(['endereco', () => photonCliente(`${ruaLimpa}, ${numero}, ${bairro || ''}, ${cidadeBusca}, ${estado}, Brasil`)]);
+    }
+    // 2) rua + bairro + cidade
+    if (ruaLimpa) {
+      tentativas.push(['rua', () => nominatimCliente({ q: [ruaLimpa, bairro, cidadeBusca, estado, 'Brasil'].filter(Boolean).join(', ') })]);
+      tentativas.push(['rua', () => photonCliente(`${ruaLimpa}, ${bairro || ''}, ${cidadeBusca}, ${estado}, Brasil`)]);
+    }
+    // 3) só o CEP (coordenadas do próprio CEP)
+    tentativas.push(['cep', async () => coordsCep || null]);
+    tentativas.push(['cep', async () => {
+      const b = await fetchJson(`https://brasilapi.com.br/api/cep/v2/${cep}`);
+      return coordValida(b?.location?.coordinates?.latitude, b?.location?.coordinates?.longitude);
+    }]);
+    tentativas.push(['cep', async () => {
+      const a = await fetchJson(`https://cep.awesomeapi.com.br/json/${cep}`);
+      return a ? coordValida(a.lat, a.lng) : null;
+    }]);
+    tentativas.push(['cep', () => nominatimCliente({ postalcode: `${cep.slice(0, 5)}-${cep.slice(5)}` })]);
+    // 4) bairro e 5) cidade
+    if (bairro) tentativas.push(['bairro', () => nominatimCliente({ q: `${bairro}, ${cidadeBusca}, ${estado}, Brasil` })]);
+    tentativas.push(['cidade', () => nominatimCliente({ q: `${cidadeBusca}, ${estado}, Brasil` })]);
+    tentativas.push(['cidade', () => photonCliente(`${cidadeBusca}, ${estado}, Brasil`)]);
+
+    for (const [precisao, fn] of tentativas) {
+      const r = await fn().catch(() => null);
+      if (r) return { ...r, precisao };
+    }
+    return null;
+  }
+
+  const cepInicial = String(im.cep || '').replace(/\D/g, '');
+  let cepBuscando = '';
+  const buscarPorCep = async () => {
     const cepDigitado = $('#im-cep').value.replace(/\D/g, '');
-    if (cepDigitado.length !== 8) return;
+    if (cepDigitado.length !== 8 || cepBuscando === cepDigitado) return;
+    // Imóvel já cadastrado com este CEP e com coordenadas: não mexe.
+    if (cepDigitado === cepInicial && $('#im-latitude').value && $('#im-longitude').value) return;
+    cepBuscando = cepDigitado;
 
     const camposStatus = $('#im-cep-status');
-    if (camposStatus) { camposStatus.textContent = '🔎 Buscando endereço do CEP...'; camposStatus.hidden = false; }
+    const aviso = (txt) => { if (camposStatus) { camposStatus.textContent = txt; camposStatus.hidden = false; } };
+    aviso('🔎 Buscando endereço do CEP...');
 
-    let enderecoResolvido = null;
-    try {
-      const resp = await fetch(`https://viacep.com.br/ws/${cepDigitado}/json/`);
-      const dados = await resp.json();
-      if (!dados.erro) {
-        enderecoResolvido = dados;
-        // Só preenche o que estiver vazio — não sobrescreve o que o corretor já digitou.
-        if (!$('#im-endereco').value.trim() && dados.logradouro) $('#im-endereco').value = dados.logradouro;
-        if (!$('#im-bairro').value.trim() && dados.bairro) $('#im-bairro').value = dados.bairro;
-        if (dados.localidade) $('#im-cidade').value = dados.localidade;
-        if (dados.uf) $('#im-estado').value = dados.uf;
-      }
-    } catch { /* segue sem endereço resolvido — geocodificação ainda tenta pelo que já estava preenchido */ }
-
-    if (camposStatus) camposStatus.textContent = '📍 Gerando coordenadas...';
-    try {
-      const { data: resultado, error: erroFn } = await supabase.functions.invoke('geocodificar-endereco', {
-        body: {
-          cep: cepDigitado,
-          endereco: $('#im-endereco').value.trim(),
-          numero: $('#im-numero').value.trim(),
-          bairro: $('#im-bairro').value.trim(),
-          cidade: $('#im-cidade').value.trim(),
-        },
-      });
-      if (!erroFn && resultado?.encontrado) {
-        $('#im-latitude').value = resultado.latitude;
-        $('#im-longitude').value = resultado.longitude;
-        const aproximado = resultado.precisao === 'bairro' || resultado.precisao === 'cidade';
-        if (camposStatus) {
-          camposStatus.textContent = aproximado
-            ? '📍 Coordenadas geradas (aproximadas — endereço exato não encontrado no mapa).'
-            : '✅ Endereço e coordenadas preenchidos automaticamente.';
-        }
-      } else if (camposStatus) {
-        camposStatus.textContent = enderecoResolvido ? '✅ Endereço preenchido. Não foi possível gerar coordenadas.' : '⚠️ CEP não encontrado.';
-      }
-    } catch {
-      if (camposStatus) camposStatus.textContent = '⚠️ Erro ao gerar coordenadas — pode preencher latitude/longitude manualmente.';
+    const end = await buscarEnderecoPorCep(cepDigitado);
+    if (end) {
+      // Só preenche o que estiver vazio — não sobrescreve o que o corretor já digitou.
+      if (!$('#im-endereco').value.trim() && end.logradouro) $('#im-endereco').value = end.logradouro;
+      if (!$('#im-bairro').value.trim() && end.bairro) $('#im-bairro').value = end.bairro;
+      if (end.cidade) $('#im-cidade').value = end.cidade;
+      if (end.uf) $('#im-estado').value = end.uf;
     }
-    if (camposStatus) setTimeout(() => { camposStatus.hidden = true; }, 4000);
-  });
+
+    aviso('📍 Gerando coordenadas...');
+    const dadosBusca = {
+      cep: cepDigitado,
+      endereco: $('#im-endereco').value.trim(),
+      numero: $('#im-numero').value.trim(),
+      bairro: $('#im-bairro').value.trim(),
+      cidade: $('#im-cidade').value.trim(),
+      uf: $('#im-estado').value.trim(),
+      coordsCep: end?.coords || null,
+    };
+
+    let resultado = null;
+    // 1º: Edge Function (mantida). Se a precisão for só bairro/cidade, tenta o restante antes de se contentar.
+    try {
+      const { data, error } = await supabase.functions.invoke('geocodificar-endereco', {
+        body: { cep: cepDigitado, endereco: dadosBusca.endereco, numero: dadosBusca.numero, bairro: dadosBusca.bairro, cidade: dadosBusca.cidade },
+      });
+      if (!error && data?.encontrado) {
+        const c = coordValida(data.latitude, data.longitude);
+        if (c) resultado = { ...c, precisao: data.precisao === 'endereco_viacep' ? 'rua' : data.precisao };
+      }
+    } catch { /* cai para a busca direta */ }
+
+    if (!resultado || resultado.precisao === 'bairro' || resultado.precisao === 'cidade') {
+      const direto = await gerarCoordenadas(dadosBusca);
+      const rank = { endereco: 5, rua: 4, cep: 3, bairro: 2, cidade: 1 };
+      if (direto && (!resultado || rank[direto.precisao] > rank[resultado.precisao])) resultado = direto;
+    }
+
+    // O corretor pode ter mudado o CEP enquanto buscávamos.
+    if ($('#im-cep').value.replace(/\D/g, '') !== cepDigitado) { cepBuscando = ''; return; }
+
+    if (resultado) {
+      $('#im-latitude').value = resultado.latitude;
+      $('#im-longitude').value = resultado.longitude;
+      aviso({
+        endereco: '✅ Endereço e coordenadas preenchidos automaticamente.',
+        rua: '✅ Coordenadas geradas pela rua (sem o número exato).',
+        cep: '📍 Coordenadas geradas pelo CEP (aproximadas).',
+        bairro: '📍 Coordenadas aproximadas do bairro — confira no mapa ou ajuste manualmente.',
+        cidade: '⚠️ Só foi possível a coordenada da cidade — preencha latitude/longitude manualmente se precisar do ponto exato.',
+      }[resultado.precisao]);
+    } else {
+      aviso(end
+        ? '⚠️ Endereço preenchido, mas não foi possível gerar as coordenadas. Preencha latitude/longitude manualmente ou use "📍 Gerar coordenadas em lote".'
+        : '⚠️ CEP não encontrado e coordenadas não geradas. Confira o CEP ou preencha manualmente.');
+    }
+    cepBuscando = resultado ? cepDigitado : ''; // se falhou, permite tentar de novo
+    if (camposStatus && resultado && resultado.precisao !== 'cidade' && resultado.precisao !== 'bairro') {
+      setTimeout(() => { camposStatus.hidden = true; }, 6000);
+    }
+  };
+  // Dispara ao completar 8 dígitos (digitando/colando) e ao sair do campo.
+  $('#im-cep').addEventListener('input', () => { if ($('#im-cep').value.replace(/\D/g, '').length === 8) buscarPorCep(); });
+  $('#im-cep').addEventListener('blur', buscarPorCep);
 
   Array.from($$('.im-portal-check')).forEach((chk) => {
     chk.addEventListener('change', () => {
