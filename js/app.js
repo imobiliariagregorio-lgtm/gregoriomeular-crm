@@ -2491,6 +2491,9 @@ function renderImoveisTable() {
     const badges = [];
     if (im.quartos) badges.push(`${im.quartos} dorm.`);
     if (im.vagas_garagem) badges.push(`${im.vagas_garagem} vaga${im.vagas_garagem > 1 ? 's' : ''}`);
+    if (im.mobiliado === true) badges.push('Mobiliado');
+    if (im.aceita_pets === true) badges.push('Aceita pets');
+    if (im.aceita_criancas === true) badges.push('Aceita crianças');
     if (im.area_construida) badges.push(`Construído: ${Number(im.area_construida).toLocaleString('pt-BR')} m²`);
     else if (im.area_total) badges.push(`Área: ${Number(im.area_total).toLocaleString('pt-BR')} m²`);
     if (im.situacao === 'lancamento') {
@@ -3375,7 +3378,10 @@ async function imovelForm(im = {}) {
       <div class="form-row"><label>Suítes</label><input type="number" id="im-suites" value="${im.suites || ''}"></div>
       <div class="form-row"><label>Banheiros</label><input type="number" id="im-banheiros" value="${im.banheiros || ''}"></div>
       <div class="form-row"><label>Salas</label><input type="number" id="im-salas" value="${im.salas || ''}"></div>
-      <div class="form-row"><label>Vagas garagem</label><input type="number" id="im-vagas" value="${im.vagas_garagem || ''}"></div>
+      <div class="form-row"><label>Vagas de garagem (0 = sem vaga)</label><input type="number" id="im-vagas" value="${im.vagas_garagem || ''}"></div>
+      <div class="form-row"><label>Aceita pets</label><select id="im-pets"><option value="" ${im.aceita_pets == null ? 'selected' : ''}>Não informado</option><option value="1" ${im.aceita_pets === true ? 'selected' : ''}>Sim</option><option value="0" ${im.aceita_pets === false ? 'selected' : ''}>Não</option></select></div>
+      <div class="form-row"><label>Aceita crianças</label><select id="im-criancas"><option value="" ${im.aceita_criancas == null ? 'selected' : ''}>Não informado</option><option value="1" ${im.aceita_criancas === true ? 'selected' : ''}>Sim</option><option value="0" ${im.aceita_criancas === false ? 'selected' : ''}>Não</option></select></div>
+      <div class="form-row"><label>Mobiliado</label><select id="im-mobiliado"><option value="" ${im.mobiliado == null ? 'selected' : ''}>Não informado</option><option value="1" ${im.mobiliado === true ? 'selected' : ''}>Sim</option><option value="0" ${im.mobiliado === false ? 'selected' : ''}>Não</option></select></div>
       <div class="form-row"><label>Ano de construção</label><input type="number" id="im-ano" value="${im.ano_construcao || ''}"></div>
       <div class="form-row"><label>Área total (m²)</label><input type="number" id="im-area" value="${im.area_total || ''}"></div>
       <div class="form-row"><label>Área construída (m²)</label><input type="number" id="im-area-construida" value="${im.area_construida || ''}"></div>
@@ -4132,6 +4138,9 @@ function bindImovelForm(im = {}) {
       aceita_financiamento: $('#im-financiamento').checked,
       elegivel_mcmv: $('#im-mcmv').checked,
       aceita_permuta: $('#im-permuta').checked,
+      aceita_pets: $('#im-pets').value === '' ? null : $('#im-pets').value === '1',
+      aceita_criancas: $('#im-criancas').value === '' ? null : $('#im-criancas').value === '1',
+      mobiliado: $('#im-mobiliado').value === '' ? null : $('#im-mobiliado').value === '1',
       imovel_luxo: $('#im-luxo').checked,
       caracteristicas: parseTagsLocal($('#im-caracteristicas').value),
       comodos: parseTagsLocal($('#im-comodos').value),
@@ -4364,6 +4373,9 @@ function bindImovelForm(im = {}) {
       elegivel_mcmv: $('#im-mcmv').checked,
       aceita_financiamento: $('#im-financiamento').checked,
       aceita_permuta: $('#im-permuta').checked,
+      aceita_pets: $('#im-pets').value === '' ? null : $('#im-pets').value === '1',
+      aceita_criancas: $('#im-criancas').value === '' ? null : $('#im-criancas').value === '1',
+      mobiliado: $('#im-mobiliado').value === '' ? null : $('#im-mobiliado').value === '1',
       imovel_luxo: $('#im-luxo').checked,
       destaque: $('#im-destaque').checked,
       publicado: $('#im-publicado').checked,
