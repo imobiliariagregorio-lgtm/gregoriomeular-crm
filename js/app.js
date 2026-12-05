@@ -4566,15 +4566,37 @@ async function pessoaForm(p = {}) {
 // =====================================================================
 // DOCUMENTOS E ANEXOS (genérico — pessoa / imóvel / contrato)
 // =====================================================================
+// Documentos pessoais (RG, CNH, comprovantes) vão para um bucket PRIVADO.
+// No banco guardamos "privado:<caminho>" e o link é gerado na hora (expira).
+const BUCKET_DOCS_PRIVADOS = 'documentos-privados';
+const PREFIXO_DOC_PRIVADO = 'privado:';
+async function uploadDocumentoPrivado(file) {
+  const caminho = `${Date.now()}-${file.name.replace(/\s+/g, '-')}`;
+  const { error } = await supabase.storage.from(BUCKET_DOCS_PRIVADOS).upload(caminho, file, { upsert: false });
+  if (error) throw error;
+  return PREFIXO_DOC_PRIVADO + caminho;
+}
+
 async function carregarDocumentos(coluna, id) {
   const wrap = $(`#documentosLista-${coluna}-${id}`);
   if (!wrap) return;
   const { data, error } = await supabase.from('documentos').select('*').eq(`${coluna}_id`, id).order('criado_em', { ascending: false });
   if (error) { wrap.innerHTML = '<p class="table-empty">Erro ao carregar documentos.</p>'; return; }
   if (!data.length) { wrap.innerHTML = '<p class="table-empty">Nenhum documento anexado ainda.</p>'; return; }
+  // Documentos pessoais ficam no bucket privado: gera links temporários (1h).
+  const caminhosPrivados = data.filter((d) => String(d.url || '').startsWith(PREFIXO_DOC_PRIVADO))
+    .map((d) => d.url.slice(PREFIXO_DOC_PRIVADO.length));
+  const linksAssinados = {};
+  if (caminhosPrivados.length) {
+    const { data: assinados } = await supabase.storage.from(BUCKET_DOCS_PRIVADOS).createSignedUrls(caminhosPrivados, 3600);
+    (assinados || []).forEach((a) => { if (a.signedUrl) linksAssinados[a.path] = a.signedUrl; });
+  }
+  const linkDoc = (d) => String(d.url || '').startsWith(PREFIXO_DOC_PRIVADO)
+    ? (linksAssinados[d.url.slice(PREFIXO_DOC_PRIVADO.length)] || '#')
+    : d.url;
   wrap.innerHTML = data.map((d) => `
     <div class="documento-item">
-      <a href="${d.url}" target="_blank" rel="noopener">📄 ${d.nome}</a>
+      <a href="${escapeHtml(linkDoc(d))}" target="_blank" rel="noopener">📄 ${escapeHtml(d.nome)}</a>
       ${podeExcluir ? `<button type="button" class="btn btn-ghost btn-sm" data-action="documento-delete" data-id="${d.id}" data-coluna="${coluna}" data-ref-id="${id}">Excluir</button>` : ''}
     </div>
   `).join('');
@@ -4587,7 +4609,7 @@ async function bindUploadDocumento(coluna, id) {
     const file = e.target.files[0];
     if (!file) return;
     try {
-      const url = await uploadImagem(file, 'documentos');
+      const url = await uploadDocumentoPrivado(file);
       const payload = { nome: file.name, url, tipo: file.type || null };
       payload[`${coluna}_id`] = id;
       const { error } = await supabase.from('documentos').insert(payload);
