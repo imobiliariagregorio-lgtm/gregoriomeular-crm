@@ -19,6 +19,7 @@ async function loadComissoes() {
   const gestao = podeVerFinanceiro;
   $('#comissoesTitulo').textContent = gestao ? '💵 Comissões dos corretores' : '💵 Minhas comissões';
   $('#novoExtratoBtn').hidden = !gestao;
+  if ($('#novaAngariacaoBtn')) $('#novaAngariacaoBtn').hidden = !gestao;
   $('#comissoesRegras').innerHTML = $('#regrasComissaoTexto')?.innerHTML || '';
   $('#comissoesRegras').className = 'regras-comissao';
   const wrap = $('#comissoesExtrato');
@@ -58,6 +59,21 @@ async function loadComissoes() {
   ].map(([r, v]) => `<div class="about-card"><strong>${brlC(v)}</strong><span>${r}</span></div>`).join('');
 
   wrap.innerHTML = pagamentoHtml + (extratoCache.length ? extratoCache.map((l) => {
+    if (l.papel) {
+      const rotulo = l.papel === 'parceiro' ? 'Parceiro de angariação' : 'Angariador';
+      const baseTxt = l.referencia && /locação/.test(l.referencia) ? '1º aluguel (base)' : 'Honorários (base)';
+      return `<article class="panel comissao-card">
+      <p class="comissao-ref">${escC(l.referencia)}${gestao ? ' · ' + escC(l.usuarios?.nome) : ''}</p>
+      <h3>🏷️ ${rotulo}: ${escC(l.etapa)}</h3>
+      <p class="comissao-status">${COMISSAO_STATUS[l.status] || escC(l.status)}${l.data_pagamento ? ' em ' + dataC(l.data_pagamento) : ''}</p>
+      ${linhaC(baseTxt, brlC(l.honorario_base))}
+      ${linhaC(`Sua participação na angariação (${Number(l.percentual_corretor).toLocaleString('pt-BR')}% de 10%)`, brlC(l.valor_bruto), true)}
+      ${linhaC('(−) Imposto', 'não há desconto na angariação')}
+      ${linhaC('Líquido a receber', brlC(l.valor_liquido), true)}
+      ${l.observacao ? `<p class="comissao-obs">${escC(l.observacao)}</p>` : ''}
+      ${gestao ? `<button class="btn btn-ghost btn-sm" type="button" data-extrato-editar="${l.id}">Editar</button>` : ''}
+    </article>`;
+    }
     const parte = cent(l.honorario_base * l.percentual_corretor / 100);
     const imposto = Number(l.imposto_valor || 0);
     return `<article class="panel comissao-card">
@@ -194,3 +210,29 @@ $('#comissoesExtrato').addEventListener('click', async (e) => {
     });
   }
 });
+
+// Gestão: gera/atualiza a comissão de angariação (10%; 70/30 com parceiro) de um negócio fechado.
+async function abrirAngariacaoForm() {
+  const { data: contratos, error } = await supabase.from('contratos')
+    .select('id, tipo, valor, comissao_valor_liquido, imoveis(codigo, titulo)').in('tipo', ['venda', 'locacao']).order('criado_em', { ascending: false });
+  if (error) { toast('Não foi possível carregar os negócios.', true); return; }
+  openModal(`<h2>Gerar comissão de angariação</h2>
+    <form id="angariacaoForm" class="modal-form">
+      <div class="form-row full"><label>Negócio</label><select id="an-contrato" required><option value="">Selecione...</option>
+        ${(contratos || []).map((c) => `<option value="${c.id}" data-tipo="${c.tipo}" data-hon="${c.comissao_valor_liquido || ''}">${escC(c.imoveis?.codigo || c.imoveis?.titulo || c.tipo)} · ${c.tipo === 'venda' ? 'venda' : 'locação'} · ${brlC(c.valor)}</option>`).join('')}</select></div>
+      <div class="form-row full" id="an-recebido-wrap" hidden><label>Honorário da venda já recebido (R$)</label><input type="number" id="an-recebido" step="0.01" min="0"></div>
+      <p class="comissao-obs">Venda: 10% do honorário, proporcional ao que já entrou. Locação: 10% do 1º aluguel, só depois de pago. Com parceiro cadastrado no imóvel: 70% angariador / 30% parceiro. Rodar de novo só lança a diferença.</p>
+      <div class="modal-actions"><button type="submit" class="btn btn-primary">Gerar</button></div>
+    </form>`);
+  $('#an-contrato').addEventListener('change', (e) => { $('#an-recebido-wrap').hidden = e.target.selectedOptions[0]?.dataset.tipo !== 'venda'; });
+  $('#angariacaoForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const opt = $('#an-contrato').selectedOptions[0];
+    const rec = opt.dataset.tipo === 'venda' ? (Number($('#an-recebido').value) || 0) : null;
+    const { data, error: err } = await supabase.rpc('gerar_comissao_angariacao', { p_contrato_id: $('#an-contrato').value, p_honorario_recebido: rec });
+    if (err) { toast(err.message || 'Não foi possível gerar.', true); console.error(err); return; }
+    const novo = (data || []).reduce((t, r) => t + Number(r.valor_novo || 0), 0);
+    closeModal(); toast(novo > 0 ? `Angariação lançada: ${brlC(novo)}.` : 'Nada novo a lançar (ainda não liberado ou já lançado).'); loadComissoes();
+  });
+}
+$('#novaAngariacaoBtn')?.addEventListener('click', () => abrirAngariacaoForm());

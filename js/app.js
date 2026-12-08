@@ -3318,6 +3318,17 @@ async function imovelForm(im = {}) {
           ${(corretores || []).filter((c) => c.ativo !== false).map((c) => `<option value="${c.id}" ${c.id === (im.corretor_responsavel_id || (!im.id ? currentUsuario?.id : null)) ? 'selected' : ''}>${c.nome}</option>`).join('')}
         </select>
       </div>
+      <div class="form-row full angariacao-parceiro-box">
+        <label><input type="checkbox" id="im-precisou-parceiro" ${im.corretor_parceiro_id ? 'checked' : ''} ${(podeVerFinanceiro || !im.id || im.corretor_responsavel_id === currentUsuario?.id) ? '' : 'disabled'}> Precisei de corretor parceiro para finalizar a captação (visita, fotos e termo de autorização)</label>
+        <div id="im-parceiro-wrap" ${im.corretor_parceiro_id ? '' : 'hidden'}>
+          <select id="im-parceiro" ${(podeVerFinanceiro || !im.id || im.corretor_responsavel_id === currentUsuario?.id) ? '' : 'disabled'}>
+            <option value="">Selecione o corretor parceiro</option>
+            ${(corretores || []).filter((c) => c.ativo !== false).map((c) => `<option value="${c.id}" ${c.id === im.corretor_parceiro_id ? 'selected' : ''}>${c.nome}</option>`).join('')}
+          </select>
+          <p class="comissao-obs" id="im-parceiro-previa"></p>
+        </div>
+        <p class="comissao-obs">Angariação: 10% do honorário (venda) ou 10% do 1º aluguel (locação), sem desconto de imposto, paga só se o negócio fechar. Com parceiro: 70% para o angariador e 30% para o parceiro.</p>
+      </div>
       <div class="form-row full">
         <label>Proprietário</label>
         <div class="proprietario-picker">
@@ -4326,6 +4337,9 @@ function bindImovelForm(im = {}) {
       }
     }
 
+    if ($('#im-precisou-parceiro').checked && !$('#im-parceiro').value) { toast('Selecione o corretor parceiro ou desmarque a opção.', true); return; }
+    if ($('#im-precisou-parceiro').checked && $('#im-parceiro').value === ($('#im-corretor').value || currentUsuario?.id)) { toast('O parceiro precisa ser outro corretor, diferente do angariador.', true); return; }
+
     const parseTags = (val) => val.split(',').map((s) => s.trim()).filter(Boolean);
 
     const payload = {
@@ -4335,6 +4349,7 @@ function bindImovelForm(im = {}) {
       latitude: $('#im-latitude').value ? Number($('#im-latitude').value) : null,
       longitude: $('#im-longitude').value ? Number($('#im-longitude').value) : null,
       corretor_responsavel_id: $('#im-corretor').value || (!id ? currentUsuario?.id : null) || null,
+      corretor_parceiro_id: ($('#im-precisou-parceiro').checked && $('#im-parceiro').value) || null,
       proprietario_id: proprietarioId,
       titulo: $('#im-titulo').value.trim(),
       codigo: $('#im-codigo').value.trim() || null,
@@ -11520,3 +11535,23 @@ window.abrirReciboComissao = async function (valores) {
   bindDocumentoDocForm(modelo);
   Object.entries(valores || {}).forEach(([tag, v]) => { const el = $('#doc-' + tag); if (el && v != null) el.value = v; });
 };
+
+
+// Parceiro de angariação: mostra/oculta o seletor e a prévia em R$ (70% angariador / 30% parceiro).
+function atualizarPreviaParceiro() {
+  const chk = document.getElementById('im-precisou-parceiro');
+  if (!chk) return;
+  const wrap = document.getElementById('im-parceiro-wrap');
+  wrap.hidden = !chk.checked;
+  if (!chk.checked) return;
+  const fin = document.getElementById('im-finalidade')?.value;
+  const venda = Number(document.getElementById('im-valor-venda')?.value) || 0;
+  const loc = Number(document.getElementById('im-valor-locacao')?.value) || 0;
+  const r = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const linhas = [];
+  if (fin !== 'locacao' && venda) { const t = venda * 0.06 * 0.10; linhas.push(`Venda (estimativa com honorário de 6%): angariação ${r(t)} → angariador ${r(t * 0.7)} · parceiro ${r(t * 0.3)}`); }
+  if (fin !== 'venda' && loc) { const t = loc * 0.10; linhas.push(`Locação: angariação ${r(t)} → angariador ${r(t * 0.7)} · parceiro ${r(t * 0.3)}`); }
+  document.getElementById('im-parceiro-previa').textContent = linhas.join(' | ') || 'Informe o valor de venda/locação para ver a prévia.';
+}
+document.addEventListener('change', (e) => { if (e.target.closest?.('#imovelForm')) atualizarPreviaParceiro(); });
+document.addEventListener('input', (e) => { if (e.target.id === 'im-valor-venda' || e.target.id === 'im-valor-locacao') atualizarPreviaParceiro(); });
