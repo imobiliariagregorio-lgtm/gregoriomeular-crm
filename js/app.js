@@ -5456,7 +5456,7 @@ async function contratoForm(c = {}) {
       <div class="form-row"><label>Multa por atraso (%)</label><input type="number" step="0.1" id="c-multa" value="${c.multa_percentual ?? 10}"></div>
       <div class="form-row"><label>Juros de mora (% ao mês)</label><input type="number" step="0.1" id="c-juros" value="${c.juros_diario_percentual ?? 1}"></div>
       <p class="full" style="font-size:.75rem;color:var(--gray-text);margin:-6px 0 4px;">Estes são os percentuais usados <em>se</em> você escolher cobrar a multa/juros. Não é automático: em Financeiro, cada cobrança em atraso tem o botão "Cobrar multa/juros".</p>
-      <div class="form-row"><label>Taxa de administração (%)</label><input type="number" step="0.1" id="c-taxa-adm" value="${c.taxa_administracao_percentual ?? 10}"></div>
+      <div class="form-row"><label>Taxa de administração (%)</label><input type="number" step="0.1" id="c-taxa-adm" value="${c.taxa_administracao_percentual ?? 12}"></div>
       <div class="form-row full" style="display:flex;align-items:center;gap:8px;">
         <input type="checkbox" id="c-retem-1-aluguel" ${(c.retem_primeiro_aluguel ?? true) ? 'checked' : ''} style="width:auto;">
         <label for="c-retem-1-aluguel" style="margin:0;">1º aluguel 100% para a imobiliária (não gera repasse no mês de início do contrato)</label>
