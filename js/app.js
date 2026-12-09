@@ -317,7 +317,7 @@ function navigateTo(view) {
   if (view === 'gerador') loadGeradorView();
   if (view === 'historico_docs') carregarHistoricoDocumentos();
   if (view === 'financeiro') { loadCobrancas(); loadRepasses(); loadVendas(); loadLocacoesResumo(); }
-  if (view === 'equipe') { loadEquipe(); loadFeriados(); }
+  if (view === 'equipe') { loadEquipe(); loadFeriados(); loadDocsPrivadosBox(); }
   if (view === 'depoimentos') loadDepoimentos();
   if (view === 'hero') loadHero();
   if (view === 'momentos') loadMomentosCRM();
@@ -7580,6 +7580,72 @@ $('#feriadosTable')?.addEventListener('click', async (e) => {
   const { error } = await supabase.from('feriados').delete().eq('data', e.target.dataset.data);
   if (error) { toast('Não foi possível remover.', true); console.error(error); return; }
   loadFeriados();
+});
+
+// Documentos pessoais antigos ficavam no bucket público: move para o privado (só gerência/admin).
+// Roda no navegador de quem está logado, usando as permissões normais — sem chave especial.
+function nomeSeguroArquivo(nome) {
+  return String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-');
+}
+async function loadDocsPrivadosBox() {
+  const box = $('#docsPrivadosBox');
+  if (!box) return;
+  box.hidden = !podeVerFinanceiro;
+  if (!podeVerFinanceiro) return;
+  const { data: arqs, error } = await supabase.storage.from('site-imagens').list('documentos', { limit: 1000 });
+  if (error) { box.hidden = true; return; }
+  const pendentes = (arqs || []).filter((a) => a.id);
+  box.hidden = !pendentes.length;
+  $('#docsPrivadosTexto').textContent = `${pendentes.length} arquivo(s) de documentos pessoais (RG, CNH, comprovantes) ainda estão em área pública. Mova para a área privada: os links passam a ser temporários e só a equipe logada abre.`;
+}
+$('#docsPrivadosBtn')?.addEventListener('click', async () => {
+  const btn = $('#docsPrivadosBtn');
+  if (!podeVerFinanceiro) return;
+  if (!confirm('Mover os documentos antigos para a área privada? Pode levar alguns minutos. Não feche esta aba até terminar.')) return;
+  btn.disabled = true;
+  try {
+    const { data: arqs, error: errList } = await supabase.storage.from('site-imagens').list('documentos', { limit: 1000 });
+    if (errList) throw errList;
+    const { data: linhas, error: errDocs } = await supabase.from('documentos').select('id,url').like('url', '%/site-imagens/documentos/%');
+    if (errDocs) throw errDocs;
+    const idsPorCaminho = new Map();
+    (linhas || []).forEach((l) => {
+      const caminho = decodeURIComponent(l.url.split('/site-imagens/')[1] || '');
+      if (!idsPorCaminho.has(caminho)) idsPorCaminho.set(caminho, []);
+      idsPorCaminho.get(caminho).push(l.id);
+    });
+    const arquivos = (arqs || []).filter((a) => a.id);
+    let ok = 0; const falhas = [];
+    for (const [i, a] of arquivos.entries()) {
+      btn.textContent = `Movendo ${i + 1} de ${arquivos.length}…`;
+      const antigo = `documentos/${a.name}`;
+      try {
+        const { data: blob, error: eDown } = await supabase.storage.from('site-imagens').download(antigo);
+        if (eDown) throw eDown;
+        const novo = nomeSeguroArquivo(a.name);
+        const { error: eUp } = await supabase.storage.from(BUCKET_DOCS_PRIVADOS).upload(novo, blob, { upsert: true, contentType: blob.type || undefined });
+        if (eUp) throw eUp;
+        const ids = idsPorCaminho.get(antigo) || [];
+        for (const id of ids) {
+          const { error: eUpd } = await supabase.from('documentos').update({ url: PREFIXO_DOC_PRIVADO + novo }).eq('id', id);
+          if (eUpd) throw eUpd;
+        }
+        const { error: eDel } = await supabase.storage.from('site-imagens').remove([antigo]);
+        if (eDel) throw eDel;
+        ok++;
+      } catch (err) {
+        console.error('Falha ao mover', a.name, err);
+        falhas.push(a.name);
+      }
+    }
+    toast(falhas.length ? `${ok} movidos; ${falhas.length} com erro (veja o console).` : `${ok} documentos movidos para a área privada.`, !!falhas.length);
+  } catch (err) {
+    console.error(err);
+    toast('Não foi possível mover os documentos: ' + err.message, true);
+  }
+  btn.disabled = false;
+  btn.textContent = 'Mover para a área privada';
+  loadDocsPrivadosBox();
 });
 
 // =====================================================================
