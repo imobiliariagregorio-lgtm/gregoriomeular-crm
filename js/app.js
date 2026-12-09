@@ -11109,7 +11109,7 @@ async function carregarCpfSolicitacoes(aprovacaoId) {
   const wrap = $('#aprovacaoCpfLista');
   if (!wrap) return;
   const { data, error } = await supabase.from('aprovacao_cpf_solicitacoes')
-    .select('*, solicitante:usuarios!aprovacao_cpf_solicitacoes_solicitado_por_fkey(nome)')
+    .select('*, solicitante:usuarios!aprovacao_cpf_solicitacoes_solicitado_por_fkey(nome:nome_exibicao)')
     .eq('aprovacao_id', aprovacaoId).order('criado_em', { ascending: false });
   if (error) { wrap.innerHTML = '<p class="dash-vazio">Erro ao carregar solicitações.</p>'; console.error(error); return; }
   if (!data.length) { wrap.innerHTML = '<p class="dash-vazio">Nenhuma consulta solicitada ainda.</p>'; return; }

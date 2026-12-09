@@ -256,7 +256,7 @@
     if (!sel) return;
     sel.hidden = !gestao();
     if (!gestao() || sel.dataset.pronto) return;
-    const { data } = await supabase.from('usuarios').select('id,nome').eq('ativo', true).order('nome');
+    const { data } = await supabase.from('usuarios').select('id,nome:nome_exibicao').eq('ativo', true).order('nome');
     (data || []).forEach((c) => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.nome; sel.appendChild(o); });
     sel.dataset.pronto = '1';
   }
@@ -298,7 +298,7 @@
     board.innerHTML = '<p class="table-empty">Carregando…</p>';
     await carregarCorretores('fcFiltroCorretor');
 
-    let q = supabase.from('leads').select('*, usuarios(id,nome)').in('interesse', INTERESSES).order('status_alterado_em', { ascending: true }).limit(1000);
+    let q = supabase.from('leads').select('*, usuarios(id,nome:nome_exibicao)').in('interesse', INTERESSES).order('status_alterado_em', { ascending: true }).limit(1000);
     const corretor = document.getElementById('fcFiltroCorretor').value;
     if (gestao()) { if (corretor) q = q.eq('corretor_id', corretor); }
     else if (typeof currentUsuario !== 'undefined' && currentUsuario) q = q.eq('corretor_id', currentUsuario.id);
