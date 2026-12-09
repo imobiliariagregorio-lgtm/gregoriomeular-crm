@@ -435,7 +435,7 @@ async function loadTarefas() {
   const verTodas = podeVerFinanceiro && escopoSel && !escopoSel.hidden && escopoSel.value === 'todas';
 
   let query = supabase.from('tarefas')
-    .select('*, usuarios!tarefas_responsavel_id_fkey(nome), leads(nome)')
+    .select('*, usuarios!tarefas_responsavel_id_fkey(nome:nome_exibicao), leads(nome)')
     .eq('concluida', false)
     .order('prazo', { ascending: true, nullsFirst: false })
     .order('criado_em', { ascending: true });
@@ -506,7 +506,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('#novaTarefaBtn')) {
     let usuariosEquipe = [];
     if (podeVerFinanceiro) {
-      const { data } = await supabase.from('usuarios').select('id,nome').eq('ativo', true).order('nome');
+      const { data } = await supabase.from('usuarios').select('id,nome:nome_exibicao').eq('ativo', true).order('nome');
       usuariosEquipe = data || [];
     }
     if (!leadsCache.length) { const { data } = await supabase.from('leads').select('id,nome').order('nome'); leadsCache = data || []; }
@@ -592,7 +592,7 @@ async function carregarPainelExecutivoLocacao() {
       .not('data_pagamento', 'is', null)
       .gte('referencia', inicioMesAnteriorIso),
     supabase.from('imoveis').select('id,status,finalidade'),
-    supabase.from('leads').select('id,nome,status,criado_em,usuarios(nome)').in('status', ['novo', 'tentativa_1', 'tentativa_2', 'tentativa_3']).lt('criado_em', new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()).order('criado_em', { ascending: true }),
+    supabase.from('leads').select('id,nome,status,criado_em,usuarios(nome:nome_exibicao)').in('status', ['novo', 'tentativa_1', 'tentativa_2', 'tentativa_3']).lt('criado_em', new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()).order('criado_em', { ascending: true }),
     supabase.from('imoveis').select('id,titulo,fotos').eq('status', 'disponivel'),
     // Imóveis que deveriam estar no feed do Imovelweb (mesmo filtro usado pela Netlify Function
     // /feed/imovelweb.xml) — pra detectar o que está travando a entrada ou pesando no Quality Score.
@@ -955,7 +955,7 @@ async function loadRanking() {
   const inicioMes = new Date(); inicioMes.setDate(1); inicioMes.setHours(0, 0, 0, 0);
 
   const [{ data: corretores }, { data: contratosMes }] = await Promise.all([
-    supabase.from('usuarios').select('id,nome,meta_mensal').eq('ativo', true).order('nome'),
+    supabase.from('usuarios').select('id,nome:nome_exibicao,meta_mensal').eq('ativo', true).order('nome'),
     supabase.from('contratos').select('corretor_id, comissao_valor, status, criado_em').gte('criado_em', inicioMes.toISOString()),
   ]);
 
@@ -1168,7 +1168,7 @@ async function loadLeads() {
   if (wrapFiltroCorretor) wrapFiltroCorretor.hidden = !podeVerTodosLeads;
 
   if (podeVerTodosLeads && !leadsFiltroCorretoresCarregados) {
-    const { data: todosCorretores } = await supabase.from('usuarios').select('id,nome').order('nome');
+    const { data: todosCorretores } = await supabase.from('usuarios').select('id,nome:nome_exibicao').order('nome');
     const selectFiltro = $('#leadsFiltroCorretor');
     (todosCorretores || []).forEach((c) => {
       const opt = document.createElement('option');
@@ -1179,7 +1179,7 @@ async function loadLeads() {
     leadsFiltroCorretoresCarregados = true;
   }
 
-  let query = supabase.from('leads').select('*, usuarios(nome)')
+  let query = supabase.from('leads').select('*, usuarios(nome:nome_exibicao)')
     .order('atualizado_em', { ascending: false, nullsFirst: false })
     .order('criado_em', { ascending: false });
   if (filtro) query = query.eq('status', filtro);
@@ -1187,7 +1187,7 @@ async function loadLeads() {
 
   const [{ data, error }, { data: corretores }] = await Promise.all([
     query,
-    leadsCorretoresCache.length ? Promise.resolve({ data: leadsCorretoresCache }) : supabase.from('usuarios').select('id,nome').eq('ativo', true).order('nome'),
+    leadsCorretoresCache.length ? Promise.resolve({ data: leadsCorretoresCache }) : supabase.from('usuarios').select('id,nome:nome_exibicao').eq('ativo', true).order('nome'),
   ]);
   if (corretores) leadsCorretoresCache = corretores;
   if (error) { tbody.innerHTML = emptyRow(8, 'Erro ao carregar leads.'); console.error(error); return; }
@@ -1268,7 +1268,7 @@ document.addEventListener('click', async (e) => {
 // ---- Encaminhar lead: imóvel <-> consórcio (cria um lead NOVO, ligado ao original) ----
 async function encaminharLeadForm(lead, destino) {
   const paraConsorcio = destino === 'consorcio';
-  let q = supabase.from('usuarios').select('id,nome').eq('ativo', true).order('nome');
+  let q = supabase.from('usuarios').select('id,nome:nome_exibicao').eq('ativo', true).order('nome');
   if (paraConsorcio) q = q.eq('atende_consorcio', true);
   const { data: corretores } = await q;
   const nomeDestino = paraConsorcio ? 'consórcio' : 'imóveis';
@@ -1413,7 +1413,7 @@ $('#leadsFiltroCorretor')?.addEventListener('change', (e) => {
 async function leadForm(l = {}) {
   const [{ data: imoveis }, { data: corretores }] = await Promise.all([
     supabase.from('imoveis').select('id,titulo').order('titulo'),
-    supabase.from('usuarios').select('id,nome').eq('ativo', true).order('nome'),
+    supabase.from('usuarios').select('id,nome:nome_exibicao').eq('ativo', true).order('nome'),
   ]);
   return `
     <h2>Novo lead</h2>
@@ -1540,7 +1540,7 @@ document.addEventListener('change', async (e) => {
     if (error) { toast('Não foi possível trocar o corretor.', true); return; }
     toast('Corretor do lead atualizado.');
     // corretor_id sozinho não reflete o nome do corretor no card/linha — recarrega os
-    // dois pra trazer o usuarios(nome) atualizado do servidor, já na ordem nova.
+    // dois pra trazer o usuarios(nome:nome_exibicao) atualizado do servidor, já na ordem nova.
     loadLeads();
     atualizarFunilVisivel();
     loadDashboard();
@@ -1840,11 +1840,11 @@ async function loadOfertaAtiva() {
   // sempre em desvantagem — nem quem chegou primeiro, nem quem chegou por último.
   const ofertaAtivaOrdemAscendente = hojeInicio.getDate() % 2 !== 0;
   const [{ data: fila, error }, { data: meus, error: errorMeus }, { count: escolhidosHoje }] = await Promise.all([
-    supabase.from('contatos_oferta_ativa').select('*, usuarios(nome)').eq('ativo', true).order('ordem', { ascending: ofertaAtivaOrdemAscendente }).limit(100),
+    supabase.from('contatos_oferta_ativa').select('*, usuarios(nome:nome_exibicao)').eq('ativo', true).order('ordem', { ascending: ofertaAtivaOrdemAscendente }).limit(100),
     // Os contatos já atribuídos a mim podem ter caído fora do limite acima (ao pegar,
     // o contato vai pro fim da fila) — busco eles à parte pra sempre aparecerem na tela.
     currentUsuario
-      ? supabase.from('contatos_oferta_ativa').select('*, usuarios(nome)').eq('ativo', true).eq('corretor_atual_id', currentUsuario.id)
+      ? supabase.from('contatos_oferta_ativa').select('*, usuarios(nome:nome_exibicao)').eq('ativo', true).eq('corretor_atual_id', currentUsuario.id)
       : Promise.resolve({ data: [] }),
     currentUsuario
       ? supabase.from('oferta_ativa_escolhas').select('id', { count: 'exact', head: true }).eq('corretor_id', currentUsuario.id).gte('escolhido_em', hojeInicio.toISOString())
@@ -1987,7 +1987,7 @@ async function loadFunil() {
   wrap.hidden = !podeVerTodosLeads;
 
   if (podeVerTodosLeads && !funilCorretoresCarregados) {
-    const { data: corretores } = await supabase.from('usuarios').select('id,nome').order('nome');
+    const { data: corretores } = await supabase.from('usuarios').select('id,nome:nome_exibicao').order('nome');
     const select = $('#funilFiltroCorretor');
     (corretores || []).forEach((c) => {
       const opt = document.createElement('option');
@@ -1999,7 +1999,7 @@ async function loadFunil() {
   }
 
   // Só imóveis — consórcio tem o próprio Funil de Consórcio (módulo js/funil-consorcio.js).
-  let query = supabase.from('leads').select('*, usuarios(id,nome)')
+  let query = supabase.from('leads').select('*, usuarios(id,nome:nome_exibicao)')
     .not('interesse', 'in', `(${INTERESSES_CONSORCIO.join(',')})`)
     .order('atualizado_em', { ascending: false, nullsFirst: false })
     .order('criado_em', { ascending: false });
@@ -2095,7 +2095,7 @@ async function loadCaptacao() {
   wrap.hidden = !podeVerTodosLeads;
 
   if (podeVerTodosLeads && !captacaoCorretoresCarregados) {
-    const { data: corretores } = await supabase.from('usuarios').select('id,nome').order('nome');
+    const { data: corretores } = await supabase.from('usuarios').select('id,nome:nome_exibicao').order('nome');
     const select = $('#captacaoFiltroCorretor');
     (corretores || []).forEach((c) => {
       const opt = document.createElement('option');
@@ -2106,7 +2106,7 @@ async function loadCaptacao() {
     captacaoCorretoresCarregados = true;
   }
 
-  let query = supabase.from('captacoes').select('*, pessoas(nome,telefone), usuarios(id,nome)').order('criado_em', { ascending: false });
+  let query = supabase.from('captacoes').select('*, pessoas(nome,telefone), usuarios(id,nome:nome_exibicao)').order('criado_em', { ascending: false });
   if (podeVerTodosLeads) {
     if (captacaoCorretorFiltro) query = query.eq('corretor_responsavel_id', captacaoCorretorFiltro);
   } else if (currentUsuario) {
@@ -2151,7 +2151,7 @@ $('#captacaoFiltroCorretorWrap') && $('#captacaoFiltroCorretor')?.addEventListen
 });
 
 async function captacaoForm(prefill = {}) {
-  const { data: corretores } = await supabase.from('usuarios').select('id,nome,ativo').order('nome');
+  const { data: corretores } = await supabase.from('usuarios').select('id,nome:nome_exibicao,ativo').order('nome');
   const doLead = !!prefill.leadId;
   const esc = (v) => String(v || '').replace(/"/g, '&quot;');
   return `
@@ -2407,7 +2407,7 @@ async function loadImoveis() {
   const wrap = $('#imoveisCards');
   const { data, error } = await supabase
     .from('imoveis')
-    .select('*, corretor:usuarios!corretor_responsavel_id(id,nome)')
+    .select('*, corretor:usuarios!corretor_responsavel_id(id,nome:nome_exibicao)')
     .order('criado_em', { ascending: false });
   if (error) { wrap.innerHTML = `<p class="empty-state">Erro ao carregar imóveis.</p>`; console.error(error); return; }
   imoveisCache = (data || []).filter((im) => !(souCorretor && im.status === 'alugado')).slice().sort((a, b) => {
@@ -3296,7 +3296,7 @@ function gerarXmlChavesNaMao(imoveis) {
 
 async function imovelForm(im = {}) {
   const [{ data: corretores }, { data: pessoas }, { data: obsInternaRow }] = await Promise.all([
-    supabase.from('usuarios').select('id,nome,ativo').order('nome'),
+    supabase.from('usuarios').select('id,nome:nome_exibicao,ativo').order('nome'),
     supabase.from('pessoas').select('id,nome,telefone').order('nome'),
     // Observação interna fica em tabela própria (só equipe logada) — nunca em imoveis, que o site público lê com select('*').
     im.id ? supabase.from('imoveis_observacao_interna').select('texto').eq('imovel_id', im.id).maybeSingle() : Promise.resolve({ data: null }),
@@ -4546,7 +4546,7 @@ let pessoasPagina = 1;
 
 async function loadPessoas() {
   const wrap = $('#pessoasCards');
-  const { data, error } = await supabase.from('pessoas').select('*, corretor_responsavel:usuarios!corretor_responsavel_id(nome)').order('criado_em', { ascending: false });
+  const { data, error } = await supabase.from('pessoas').select('*, corretor_responsavel:usuarios!corretor_responsavel_id(nome:nome_exibicao)').order('criado_em', { ascending: false });
   if (error) { wrap.innerHTML = `<p class="empty-state">Erro ao carregar pessoas.</p>`; console.error(error); return; }
   pessoasCache = data || [];
   pessoasPagina = 1;
@@ -4606,7 +4606,7 @@ $('#pessoasSearch').addEventListener('input', () => { pessoasPagina = 1; renderP
 
 async function pessoaForm(p = {}) {
   const papeis = p.papeis || [];
-  const { data: corretores } = await supabase.from('usuarios').select('id,nome,ativo').order('nome');
+  const { data: corretores } = await supabase.from('usuarios').select('id,nome:nome_exibicao,ativo').order('nome');
   let bancario = {};
   if (podeVerFinanceiro && p.id) {
     const { data: db } = await supabase.from('pessoas_dados_bancarios').select('*').eq('pessoa_id', p.id).maybeSingle();
@@ -4967,7 +4967,7 @@ async function loadVisitas() {
   const tbody = $('#visitasTable tbody');
   const { data, error } = await supabase
     .from('visitas')
-    .select('*, imoveis(titulo), leads(nome), usuarios(nome)')
+    .select('*, imoveis(titulo), leads(nome), usuarios(nome:nome_exibicao)')
     .order('data_hora', { ascending: true });
 
   if (error) { tbody.innerHTML = emptyRow(6, 'Erro ao carregar visitas.'); console.error(error); return; }
@@ -4975,7 +4975,7 @@ async function loadVisitas() {
 
   let corretoresParaReatribuir = [];
   if (podeVerFinanceiro) {
-    const { data: cs } = await supabase.from('usuarios').select('id,nome').eq('ativo', true).order('nome');
+    const { data: cs } = await supabase.from('usuarios').select('id,nome:nome_exibicao').eq('ativo', true).order('nome');
     corretoresParaReatribuir = cs || [];
   }
 
@@ -5007,7 +5007,7 @@ async function visitaForm() {
   const [{ data: imoveis }, { data: leads }, { data: usuarios }] = await Promise.all([
     supabase.from('imoveis').select('id,titulo').order('titulo'),
     supabase.from('leads').select('id,nome').order('nome'),
-    supabase.from('usuarios').select('id,nome').order('nome'),
+    supabase.from('usuarios').select('id,nome:nome_exibicao').order('nome'),
   ]);
 
   return `
@@ -5133,7 +5133,7 @@ async function loadVistorias() {
   const wrap = $('#vistoriasCards');
   const { data, error } = await supabase
     .from('vistorias')
-    .select('*, imoveis(titulo, bairro, cidade), usuarios(nome)')
+    .select('*, imoveis(titulo, bairro, cidade), usuarios(nome:nome_exibicao)')
     .order('criado_em', { ascending: false });
   if (error) { wrap.innerHTML = `<p class="empty-state">Erro ao carregar vistorias.</p>`; console.error(error); return; }
 
@@ -5191,7 +5191,7 @@ $('#vistoriasSearch')?.addEventListener('input', renderVistoriasCards);
 async function vistoriaForm() {
   const [{ data: imoveis }, { data: usuarios }] = await Promise.all([
     supabase.from('imoveis').select('id,titulo').order('titulo'),
-    supabase.from('usuarios').select('id,nome').eq('ativo', true).order('nome'),
+    supabase.from('usuarios').select('id,nome:nome_exibicao').eq('ativo', true).order('nome'),
   ]);
   return `
     <h2>Nova vistoria</h2>
@@ -5444,7 +5444,7 @@ async function loadContratos() {
   const wrap = $('#contratosCards');
   const { data, error } = await supabase
     .from('contratos')
-    .select('*, imoveis(titulo, bairro, cidade), pessoas!contratos_comprador_locatario_id_fkey(nome), usuarios(nome)')
+    .select('*, imoveis(titulo, bairro, cidade), pessoas!contratos_comprador_locatario_id_fkey(nome), usuarios(nome:nome_exibicao)')
     .order('criado_em', { ascending: false });
 
   if (error) { wrap.innerHTML = `<p class="empty-state">Erro ao carregar contratos.</p>`; console.error(error); return; }
@@ -5520,7 +5520,7 @@ async function contratoForm(c = {}) {
   const [{ data: imoveis }, { data: pessoas }, { data: corretores }] = await Promise.all([
     supabase.from('imoveis').select('id,titulo').order('titulo'),
     supabase.from('pessoas').select('id,nome').order('nome'),
-    supabase.from('usuarios').select('id,nome').eq('ativo', true).order('nome'),
+    supabase.from('usuarios').select('id,nome:nome_exibicao').eq('ativo', true).order('nome'),
   ]);
 
   return `
@@ -5816,7 +5816,7 @@ async function carregarArquivosContrato(contratoId) {
   if (!wrap) return;
   const { data, error } = await supabase
     .from('contrato_arquivos')
-    .select('*, usuarios(nome)')
+    .select('*, usuarios(nome:nome_exibicao)')
     .eq('contrato_id', contratoId)
     .order('criado_em', { ascending: false });
 
@@ -6090,7 +6090,7 @@ async function loadCobrancas() {
   const wrap = $('#cobrancasGrupos');
   const { data, error } = await supabase
     .from('cobrancas')
-    .select('*, contratos(id, status, dia_repasse, multa_percentual, juros_diario_percentual, comissao_percentual, comissao_valor, comissao_valor_liquido, comissao_status, imoveis(titulo), pessoas!contratos_comprador_locatario_id_fkey(nome), usuarios(nome)), cobranca_ajustes(*)')
+    .select('*, contratos(id, status, dia_repasse, multa_percentual, juros_diario_percentual, comissao_percentual, comissao_valor, comissao_valor_liquido, comissao_status, imoveis(titulo), pessoas!contratos_comprador_locatario_id_fkey(nome), usuarios(nome:nome_exibicao)), cobranca_ajustes(*)')
     .order('data_vencimento', { ascending: true });
 
   if (error) { wrap.innerHTML = `<p class="empty-state">Erro ao carregar cobranças.</p>`; console.error(error); return; }
@@ -6552,7 +6552,7 @@ async function loadVendas() {
   if (!wrap) return;
   const { data, error } = await supabase
     .from('contratos')
-    .select('*, imoveis(titulo, bairro, cidade), pessoas!contratos_comprador_locatario_id_fkey(nome), usuarios(nome)')
+    .select('*, imoveis(titulo, bairro, cidade), pessoas!contratos_comprador_locatario_id_fkey(nome), usuarios(nome:nome_exibicao)')
     .eq('tipo', 'venda')
     .order('data_inicio', { ascending: false });
 
@@ -6682,11 +6682,11 @@ async function loadLucro() {
       .gte('data_pagamento', inicioMes)
       .lte('data_pagamento', fimMes),
     supabase.from('cobrancas')
-      .select('id, contrato_id, referencia, valor_base, contratos!inner(tipo, comissao_valor_liquido, comissao_valor, comissao_status, imoveis(titulo), pessoas!contratos_comprador_locatario_id_fkey(nome), usuarios(nome))')
+      .select('id, contrato_id, referencia, valor_base, contratos!inner(tipo, comissao_valor_liquido, comissao_valor, comissao_status, imoveis(titulo), pessoas!contratos_comprador_locatario_id_fkey(nome), usuarios(nome:nome_exibicao))')
       .eq('contratos.tipo', 'locacao')
       .order('referencia', { ascending: true }),
     supabase.from('contratos')
-      .select('*, imoveis(titulo), pessoas!contratos_comprador_locatario_id_fkey(nome), usuarios(nome)')
+      .select('*, imoveis(titulo), pessoas!contratos_comprador_locatario_id_fkey(nome), usuarios(nome:nome_exibicao)')
       .eq('tipo', 'venda')
       .gte('data_inicio', inicioMes)
       .lte('data_inicio', fimMes),
@@ -7756,6 +7756,8 @@ function bindUsuarioForm() {
       foto_url: fotoUrl && fotoUrl.startsWith('blob:') ? null : fotoUrl,
     };
     if (!id && !payload.foto_url) delete payload.foto_url;
+    // Usuário novo: nome de exibição = nome (a coluna nome_exibicao é usada nos seletores/listas).
+    if (!id) payload.nome_exibicao = payload.nome;
 
     let { error } = id
       ? await supabase.from('usuarios').update(payload).eq('id', id)
@@ -8346,7 +8348,7 @@ let historicoDocsFiltrosCarregados = false;
 
 async function carregarFiltrosHistoricoDocs() {
   if (historicoDocsFiltrosCarregados) return;
-  const { data: corretores } = await supabase.from('usuarios').select('id,nome').order('nome');
+  const { data: corretores } = await supabase.from('usuarios').select('id,nome:nome_exibicao').order('nome');
   const selectCorretor = $('#historicoDocsFiltroCorretor');
   if (selectCorretor && corretores) {
     selectCorretor.innerHTML = '<option value="">Todos os corretores</option>'
@@ -10543,7 +10545,7 @@ async function loadAprovacoes() {
     $('#aprovacoesFiltroStatus').innerHTML = '<option value="">Todos os status</option>' +
       APROVACAO_STATUS.map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
     if (podeVerAprovacoes) {
-      const { data: corretores } = await supabase.from('usuarios').select('id,nome').eq('ativo', true).order('nome');
+      const { data: corretores } = await supabase.from('usuarios').select('id,nome:nome_exibicao').eq('ativo', true).order('nome');
       const sel = $('#aprovacoesFiltroCorretor');
       sel.hidden = false;
       sel.innerHTML = '<option value="">Todos os corretores</option>' +
@@ -10561,8 +10563,8 @@ async function loadAprovacoes() {
       comprador2:pessoas!aprovacoes_comprador2_id_fkey(nome, telefone, cpf_cnpj),
       vendedor:pessoas!aprovacoes_vendedor_id_fkey(nome),
       imovel:imoveis(titulo, bairro, cidade),
-      corretor:usuarios!aprovacoes_corretor_id_fkey(nome),
-      analista:usuarios!aprovacoes_analista_id_fkey(nome),
+      corretor:usuarios!aprovacoes_corretor_id_fkey(nome:nome_exibicao),
+      analista:usuarios!aprovacoes_analista_id_fkey(nome:nome_exibicao),
       instituicao:instituicoes(nome, tipo)`)
     .order('atualizado_em', { ascending: false });
 
@@ -10690,7 +10692,7 @@ async function aprovacaoFormDados() {
   const [{ data: pessoas }, { data: imoveis }, { data: corretores }, { data: instituicoes }] = await Promise.all([
     supabase.from('pessoas').select('id,nome').order('nome'),
     supabase.from('imoveis').select('id,titulo').order('titulo'),
-    supabase.from('usuarios').select('id,nome').eq('ativo', true).order('nome'),
+    supabase.from('usuarios').select('id,nome:nome_exibicao').eq('ativo', true).order('nome'),
     supabase.from('instituicoes').select('id,nome,tipo').eq('ativo', true).order('nome'),
   ]);
   return { pessoas: pessoas || [], imoveis: imoveis || [], corretores: corretores || [], instituicoes: instituicoes || [] };
@@ -10973,7 +10975,7 @@ async function carregarArquivosAprovacao(id) {
   const wrap = $('#aprovacaoArquivosLista');
   if (!wrap) return;
   const { data, error } = await supabase.from('aprovacao_arquivos')
-    .select('*, usuarios(nome)').eq('aprovacao_id', id).order('criado_em', { ascending: false });
+    .select('*, usuarios(nome:nome_exibicao)').eq('aprovacao_id', id).order('criado_em', { ascending: false });
   if (error) { wrap.innerHTML = '<p class="dash-vazio">Erro ao carregar documentos.</p>'; console.error(error); return; }
   if (!data.length) { wrap.innerHTML = '<p class="dash-vazio">Nenhum documento anexado ainda.</p>'; return; }
   const porCat = {};
