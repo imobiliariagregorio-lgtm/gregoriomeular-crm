@@ -317,7 +317,7 @@ function navigateTo(view) {
   if (view === 'gerador') loadGeradorView();
   if (view === 'historico_docs') carregarHistoricoDocumentos();
   if (view === 'financeiro') { loadCobrancas(); loadRepasses(); loadVendas(); loadLocacoesResumo(); }
-  if (view === 'equipe') loadEquipe();
+  if (view === 'equipe') { loadEquipe(); loadFeriados(); }
   if (view === 'depoimentos') loadDepoimentos();
   if (view === 'hero') loadHero();
   if (view === 'momentos') loadMomentosCRM();
@@ -7419,6 +7419,36 @@ function mostrarAbaConsorcio(aba) {
 }
 $('#abaConsorcioPlanos')?.addEventListener('click', () => mostrarAbaConsorcio('planos'));
 $('#abaConsorcioCartas')?.addEventListener('click', () => mostrarAbaConsorcio('cartas'));
+
+// Feriados que o rodízio de leads (24h úteis) ignora — só gerência/admin
+async function loadFeriados() {
+  const box = $('#feriadosBox');
+  if (!box) return;
+  box.hidden = !podeVerFinanceiro;
+  if (!podeVerFinanceiro) return;
+  const tbody = $('#feriadosTable tbody');
+  const { data, error } = await supabase.from('feriados').select('data,nome').order('data');
+  if (error) { tbody.innerHTML = emptyRow(3, 'Erro ao carregar os feriados.'); console.error(error); return; }
+  const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  tbody.innerHTML = (data || []).length
+    ? data.map((f) => `<tr><td>${f.data.split('-').reverse().join('/')}</td><td>${esc(f.nome)}</td><td><button class="btn btn-ghost btn-sm" data-action="feriado-del" data-data="${f.data}">Remover</button></td></tr>`).join('')
+    : emptyRow(3, 'Nenhum feriado cadastrado.');
+}
+$('#feriadoForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { error } = await supabase.from('feriados').upsert({ data: $('#feriadoData').value, nome: $('#feriadoNome').value.trim() });
+  if (error) { toast('Não foi possível salvar o feriado.', true); console.error(error); return; }
+  $('#feriadoForm').reset();
+  toast('Feriado salvo.');
+  loadFeriados();
+});
+$('#feriadosTable')?.addEventListener('click', async (e) => {
+  if (e.target.dataset.action !== 'feriado-del') return;
+  if (!confirm('Remover este feriado do rodízio?')) return;
+  const { error } = await supabase.from('feriados').delete().eq('data', e.target.dataset.data);
+  if (error) { toast('Não foi possível remover.', true); console.error(error); return; }
+  loadFeriados();
+});
 
 // =====================================================================
 // EQUIPE
