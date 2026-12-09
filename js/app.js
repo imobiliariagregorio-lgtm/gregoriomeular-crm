@@ -1471,6 +1471,8 @@ function bindLeadTipo() {
     const cons = tipo.value === 'consorcio';
     $('#l-consorcio-campos').hidden = !cons;
     $('#l-imovel-wrap').hidden = cons;
+    // 'required' só vale quando o campo está visível; escondido, o navegador trava o envio em silêncio.
+    $('#l-bem').required = cons;
     const opcoes = cons ? INTERESSES_CONSORCIO : INTERESSES_LEAD.filter((i) => !INTERESSES_CONSORCIO.includes(i));
     $('#l-interesse').innerHTML = (cons ? '' : '<option value="">—</option>')
       + opcoes.map((i) => `<option value="${i}">${cons ? interesseLabel(i) : i}</option>`).join('');
