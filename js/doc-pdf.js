@@ -720,6 +720,25 @@
     ],
 
 
+    // RECIBO DE COMISSÃO DO CORRETOR — só admin/gerência emitem (somenteGestao no app.js)
+    recibo_comissao: [
+      titulo('RECIBO DE COMISSÃO DE CORRETAGEM'),
+      identificacao(),
+      runsPar([
+        { text: 'Eu, ' }, { text: '{corretor_nome}', bold: true }, { text: ', CPF nº ' }, { text: '{corretor_cpf}', bold: true },
+        { text: ', declaro que recebi de {imobiliaria_razao_social}, CNPJ nº {imobiliaria_cnpj}, a importância líquida de ' },
+        { text: 'R$ {valor_liquido}', bold: true }, { text: ' (' }, { text: '{valor_liquido_extenso}' }, { text: '), paga em ' }, { text: '{data_pagamento}', bold: true },
+        { text: ', referente a ' }, { text: '{etapa_comissao}', bold: true }, { text: ' da minha participação no negócio ' }, { text: '{referencia_negocio}', bold: true }, { text: ', conforme discriminado abaixo:' },
+      ], { margin: [0, 14, 0, 10] }),
+      tabela('', 'itens_recibo', ['Descrição', 'Valor (R$)']),
+      par('Forma de pagamento: {forma_pagamento}.', { margin: [0, 0, 0, 6] }),
+      par('Regra aplicada: minha participação é calculada sobre os honorários totais do negócio. 30% dela é adiantado na assinatura do compromisso de compra e venda gerado no CRM, somente sobre os honorários já recebidos pela imobiliária, sem desconto de imposto; os 70% restantes são pagos na conclusão da venda, descontada apenas a parte proporcional do imposto de 6% recolhido pela imobiliária sobre o honorário total. Dispensada a emissão de nota fiscal.', { margin: [0, 0, 0, 6] }),
+      par('Estou ciente de que o adiantamento é faculdade da imobiliária e de que, cancelada a venda ou tornada indevida a comissão, devolverei o valor recebido em até 10 (dez) dias da notificação, autorizada a compensação com comissões futuras.', { margin: [0, 0, 0, 6] }),
+      par('{#observacao_recibo}Observação: {observacao_recibo}{/observacao_recibo}', { margin: [0, 0, 0, 6] }),
+      par('Pelo que firmo o presente recibo em 2 (duas) vias de igual teor.', { margin: [0, 6, 0, 4] }),
+      assinaturas(['{corretor_nome} — CPF {corretor_cpf}', 'IMOBILIÁRIA — {imobiliaria_nome}']),
+    ],
+
     // 8. CONTRATO DE PARCERIA ENTRE IMOBILIÁRIAS
     parceria: [
       titulo('{titulo_parceria}'),

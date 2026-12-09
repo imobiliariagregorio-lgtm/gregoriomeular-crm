@@ -317,7 +317,7 @@ function navigateTo(view) {
   if (view === 'gerador') loadGeradorView();
   if (view === 'historico_docs') carregarHistoricoDocumentos();
   if (view === 'financeiro') { loadCobrancas(); loadRepasses(); loadVendas(); loadLocacoesResumo(); }
-  if (view === 'equipe') loadEquipe();
+  if (view === 'equipe') { loadEquipe(); loadFeriados(); }
   if (view === 'depoimentos') loadDepoimentos();
   if (view === 'hero') loadHero();
   if (view === 'momentos') loadMomentosCRM();
@@ -1471,6 +1471,8 @@ function bindLeadTipo() {
     const cons = tipo.value === 'consorcio';
     $('#l-consorcio-campos').hidden = !cons;
     $('#l-imovel-wrap').hidden = cons;
+    // 'required' só vale quando o campo está visível; escondido, o navegador trava o envio em silêncio.
+    $('#l-bem').required = cons;
     const opcoes = cons ? INTERESSES_CONSORCIO : INTERESSES_LEAD.filter((i) => !INTERESSES_CONSORCIO.includes(i));
     $('#l-interesse').innerHTML = (cons ? '' : '<option value="">—</option>')
       + opcoes.map((i) => `<option value="${i}">${cons ? interesseLabel(i) : i}</option>`).join('');
@@ -2491,6 +2493,9 @@ function renderImoveisTable() {
     const badges = [];
     if (im.quartos) badges.push(`${im.quartos} dorm.`);
     if (im.vagas_garagem) badges.push(`${im.vagas_garagem} vaga${im.vagas_garagem > 1 ? 's' : ''}`);
+    if (im.mobiliado === true) badges.push('Mobiliado');
+    if (im.aceita_pets === true) badges.push('Aceita pets');
+    if (im.aceita_criancas === true) badges.push('Aceita crianças');
     if (im.area_construida) badges.push(`Construído: ${Number(im.area_construida).toLocaleString('pt-BR')} m²`);
     else if (im.area_total) badges.push(`Área: ${Number(im.area_total).toLocaleString('pt-BR')} m²`);
     if (im.situacao === 'lancamento') {
@@ -3290,10 +3295,13 @@ function gerarXmlChavesNaMao(imoveis) {
 }
 
 async function imovelForm(im = {}) {
-  const [{ data: corretores }, { data: pessoas }] = await Promise.all([
+  const [{ data: corretores }, { data: pessoas }, { data: obsInternaRow }] = await Promise.all([
     supabase.from('usuarios').select('id,nome,ativo').order('nome'),
     supabase.from('pessoas').select('id,nome,telefone').order('nome'),
+    // Observação interna fica em tabela própria (só equipe logada) — nunca em imoveis, que o site público lê com select('*').
+    im.id ? supabase.from('imoveis_observacao_interna').select('texto').eq('imovel_id', im.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  const obsInterna = obsInternaRow?.texto || '';
 
   // Imóvel novo não marca nenhum portal por padrão — corretor escolhe manualmente na hora de cadastrar.
   const portaisSelecionadosImovel = im.portais_publicacao || [];
@@ -3311,6 +3319,17 @@ async function imovelForm(im = {}) {
           <option value="">Sem corretor definido</option>
           ${(corretores || []).filter((c) => c.ativo !== false).map((c) => `<option value="${c.id}" ${c.id === (im.corretor_responsavel_id || (!im.id ? currentUsuario?.id : null)) ? 'selected' : ''}>${c.nome}</option>`).join('')}
         </select>
+      </div>
+      <div class="form-row full angariacao-parceiro-box">
+        <label><input type="checkbox" id="im-precisou-parceiro" ${im.corretor_parceiro_id ? 'checked' : ''} ${(podeVerFinanceiro || !im.id || im.corretor_responsavel_id === currentUsuario?.id) ? '' : 'disabled'}> Precisei de corretor parceiro para finalizar a captação (visita, fotos e termo de autorização)</label>
+        <div id="im-parceiro-wrap" ${im.corretor_parceiro_id ? '' : 'hidden'}>
+          <select id="im-parceiro" ${(podeVerFinanceiro || !im.id || im.corretor_responsavel_id === currentUsuario?.id) ? '' : 'disabled'}>
+            <option value="">Selecione o corretor parceiro</option>
+            ${(corretores || []).filter((c) => c.ativo !== false).map((c) => `<option value="${c.id}" ${c.id === im.corretor_parceiro_id ? 'selected' : ''}>${c.nome}</option>`).join('')}
+          </select>
+          <p class="comissao-obs" id="im-parceiro-previa"></p>
+        </div>
+        <p class="comissao-obs">Angariação: 10% do honorário (venda) ou 10% do 1º aluguel (locação), sem desconto de imposto, paga só se o negócio fechar. Com parceiro: 70% para o angariador e 30% para o parceiro.</p>
       </div>
       <div class="form-row full">
         <label>Proprietário</label>
@@ -3375,7 +3394,10 @@ async function imovelForm(im = {}) {
       <div class="form-row"><label>Suítes</label><input type="number" id="im-suites" value="${im.suites || ''}"></div>
       <div class="form-row"><label>Banheiros</label><input type="number" id="im-banheiros" value="${im.banheiros || ''}"></div>
       <div class="form-row"><label>Salas</label><input type="number" id="im-salas" value="${im.salas || ''}"></div>
-      <div class="form-row"><label>Vagas garagem</label><input type="number" id="im-vagas" value="${im.vagas_garagem || ''}"></div>
+      <div class="form-row"><label>Vagas de garagem (0 = sem vaga)</label><input type="number" id="im-vagas" value="${im.vagas_garagem || ''}"></div>
+      <div class="form-row"><label>Aceita pets</label><select id="im-pets"><option value="" ${im.aceita_pets == null ? 'selected' : ''}>Não informado</option><option value="1" ${im.aceita_pets === true ? 'selected' : ''}>Sim</option><option value="0" ${im.aceita_pets === false ? 'selected' : ''}>Não</option></select></div>
+      <div class="form-row"><label>Aceita crianças</label><select id="im-criancas"><option value="" ${im.aceita_criancas == null ? 'selected' : ''}>Não informado</option><option value="1" ${im.aceita_criancas === true ? 'selected' : ''}>Sim</option><option value="0" ${im.aceita_criancas === false ? 'selected' : ''}>Não</option></select></div>
+      <div class="form-row"><label>Mobiliado</label><select id="im-mobiliado"><option value="" ${im.mobiliado == null ? 'selected' : ''}>Não informado</option><option value="1" ${im.mobiliado === true ? 'selected' : ''}>Sim</option><option value="0" ${im.mobiliado === false ? 'selected' : ''}>Não</option></select></div>
       <div class="form-row"><label>Ano de construção</label><input type="number" id="im-ano" value="${im.ano_construcao || ''}"></div>
       <div class="form-row"><label>Área total (m²)</label><input type="number" id="im-area" value="${im.area_total || ''}"></div>
       <div class="form-row"><label>Área construída (m²)</label><input type="number" id="im-area-construida" value="${im.area_construida || ''}"></div>
@@ -3391,6 +3413,7 @@ async function imovelForm(im = {}) {
         <textarea id="im-descricao" rows="3">${im.descricao || ''}</textarea>
       </div>
       <div class="form-row full"><label>Pontos fortes (destaques de marketing)</label><textarea id="im-pontos-fortes" rows="3" placeholder="Ex: Sala com pé-direito duplo, piscina exclusiva, acabamento em granito...">${im.pontos_fortes || ''}</textarea></div>
+      <div class="form-row full"><label>Observação interna (só a equipe vê — não aparece no site nem nos portais)</label><textarea id="im-obs-interna" rows="2" placeholder="Ex: Valor fechado, o que está incluso no aluguel, combinados com o proprietário...">${String(obsInterna).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</textarea></div>
       <div class="form-row full"><label>Características (separe por vírgula)</label><input id="im-caracteristicas" value="${(im.caracteristicas || []).join(', ')}" placeholder="Ex: Portão eletrônico, Churrasqueira, Piscina"></div>
       <div class="form-row full"><label>Cômodos (separe por vírgula)</label><input id="im-comodos" value="${(im.comodos || []).join(', ')}" placeholder="Ex: Área de serviço, Cozinha, Mezanino"></div>
       <div class="form-row full"><label>Proximidades (separe por vírgula)</label><input id="im-proximidades" value="${(im.proximidades || []).join(', ')}" placeholder="Ex: Escola, Supermercado, Farmácia"></div>
@@ -4047,57 +4070,167 @@ function bindDesativarImovelForm() {
 function bindImovelForm(im = {}) {
   $('#cancelImovel').addEventListener('click', closeModal);
 
-  // Ao sair do campo CEP: busca o endereço oficial (ViaCEP) pra preencher os campos vazios,
-  // e já gera latitude/longitude na hora (via Edge Function, evita bloqueio de CORS do Nominatim).
-  $('#im-cep').addEventListener('blur', async () => {
+  // CEP -> endereço (ViaCEP, com BrasilAPI de reserva) e coordenadas.
+  // Antes só dependia da Edge Function (que usa Nominatim a partir de IP de servidor, frequentemente bloqueado/limitado)
+  // e, se ela não achasse nada, falhava em silêncio. Agora tenta em cascata, também direto do navegador.
+  const fetchJson = async (url, ms = 8000) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+      if (!r.ok) return null;
+      return await r.json();
+    } catch { return null; } finally { clearTimeout(t); }
+  };
+  const coordValida = (lat, lon) => {
+    const a = Number(lat), o = Number(lon);
+    // Caixa aproximada do Brasil — descarta resultados absurdos
+    return lat != null && lon != null && Number.isFinite(a) && Number.isFinite(o) && a < 6 && a > -34 && o < -33 && o > -74
+      ? { latitude: a, longitude: o } : null;
+  };
+  const nominatimCliente = async (params) => {
+    const q = new URLSearchParams({ format: 'json', limit: '1', countrycodes: 'br', 'accept-language': 'pt-BR', ...params });
+    const d = await fetchJson(`https://nominatim.openstreetmap.org/search?${q}`);
+    return Array.isArray(d) && d[0] ? coordValida(d[0].lat, d[0].lon) : null;
+  };
+  const photonCliente = async (texto) => {
+    const d = await fetchJson(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(texto)}`);
+    const c = d?.features?.[0]?.geometry?.coordinates;
+    return c ? coordValida(c[1], c[0]) : null;
+  };
+
+  async function buscarEnderecoPorCep(cep) {
+    const v = await fetchJson(`https://viacep.com.br/ws/${cep}/json/`);
+    if (v && !v.erro) return { logradouro: v.logradouro, bairro: v.bairro, cidade: v.localidade, uf: v.uf };
+    const b = await fetchJson(`https://brasilapi.com.br/api/cep/v2/${cep}`);
+    if (b && b.city) {
+      return {
+        logradouro: b.street, bairro: b.neighborhood, cidade: b.city, uf: b.state,
+        coords: coordValida(b.location?.coordinates?.latitude, b.location?.coordinates?.longitude),
+      };
+    }
+    return null;
+  }
+
+  // Devolve { latitude, longitude, precisao } ou null. precisao: endereco | rua | cep | bairro | cidade
+  async function gerarCoordenadas({ cep, endereco, numero, bairro, cidade, uf, coordsCep }) {
+    const estado = uf || 'PR';
+    const cidadeBusca = cidade || 'Fazenda Rio Grande';
+    const ruaLimpa = (endereco || '')
+      .replace(/[,\-–]?\s*\b(ap|apto|apt|apartamento|bloco|bl|casa|sala|loja|fundos)\b\.?\s*\w*/gi, '')
+      .replace(/,\s*\d+.*$/, '')
+      .trim();
+    const tentativas = [];
+    // 1) endereço completo (rua + número)
+    if (ruaLimpa && numero) {
+      tentativas.push(['endereco', () => nominatimCliente({ street: `${numero} ${ruaLimpa}`, city: cidadeBusca, state: estado })]);
+      tentativas.push(['endereco', () => photonCliente(`${ruaLimpa}, ${numero}, ${bairro || ''}, ${cidadeBusca}, ${estado}, Brasil`)]);
+    }
+    // 2) rua + bairro + cidade
+    if (ruaLimpa) {
+      tentativas.push(['rua', () => nominatimCliente({ q: [ruaLimpa, bairro, cidadeBusca, estado, 'Brasil'].filter(Boolean).join(', ') })]);
+      tentativas.push(['rua', () => photonCliente(`${ruaLimpa}, ${bairro || ''}, ${cidadeBusca}, ${estado}, Brasil`)]);
+    }
+    // 3) só o CEP (coordenadas do próprio CEP)
+    tentativas.push(['cep', async () => coordsCep || null]);
+    tentativas.push(['cep', async () => {
+      const b = await fetchJson(`https://brasilapi.com.br/api/cep/v2/${cep}`);
+      return coordValida(b?.location?.coordinates?.latitude, b?.location?.coordinates?.longitude);
+    }]);
+    tentativas.push(['cep', async () => {
+      const a = await fetchJson(`https://cep.awesomeapi.com.br/json/${cep}`);
+      return a ? coordValida(a.lat, a.lng) : null;
+    }]);
+    tentativas.push(['cep', () => nominatimCliente({ postalcode: `${cep.slice(0, 5)}-${cep.slice(5)}` })]);
+    // 4) bairro e 5) cidade
+    if (bairro) tentativas.push(['bairro', () => nominatimCliente({ q: `${bairro}, ${cidadeBusca}, ${estado}, Brasil` })]);
+    tentativas.push(['cidade', () => nominatimCliente({ q: `${cidadeBusca}, ${estado}, Brasil` })]);
+    tentativas.push(['cidade', () => photonCliente(`${cidadeBusca}, ${estado}, Brasil`)]);
+
+    for (const [precisao, fn] of tentativas) {
+      const r = await fn().catch(() => null);
+      if (r) return { ...r, precisao };
+    }
+    return null;
+  }
+
+  const cepInicial = String(im.cep || '').replace(/\D/g, '');
+  let cepBuscando = '';
+  const buscarPorCep = async () => {
     const cepDigitado = $('#im-cep').value.replace(/\D/g, '');
-    if (cepDigitado.length !== 8) return;
+    if (cepDigitado.length !== 8 || cepBuscando === cepDigitado) return;
+    // Imóvel já cadastrado com este CEP e com coordenadas: não mexe.
+    if (cepDigitado === cepInicial && $('#im-latitude').value && $('#im-longitude').value) return;
+    cepBuscando = cepDigitado;
 
     const camposStatus = $('#im-cep-status');
-    if (camposStatus) { camposStatus.textContent = '🔎 Buscando endereço do CEP...'; camposStatus.hidden = false; }
+    const aviso = (txt) => { if (camposStatus) { camposStatus.textContent = txt; camposStatus.hidden = false; } };
+    aviso('🔎 Buscando endereço do CEP...');
 
-    let enderecoResolvido = null;
-    try {
-      const resp = await fetch(`https://viacep.com.br/ws/${cepDigitado}/json/`);
-      const dados = await resp.json();
-      if (!dados.erro) {
-        enderecoResolvido = dados;
-        // Só preenche o que estiver vazio — não sobrescreve o que o corretor já digitou.
-        if (!$('#im-endereco').value.trim() && dados.logradouro) $('#im-endereco').value = dados.logradouro;
-        if (!$('#im-bairro').value.trim() && dados.bairro) $('#im-bairro').value = dados.bairro;
-        if (dados.localidade) $('#im-cidade').value = dados.localidade;
-        if (dados.uf) $('#im-estado').value = dados.uf;
-      }
-    } catch { /* segue sem endereço resolvido — geocodificação ainda tenta pelo que já estava preenchido */ }
-
-    if (camposStatus) camposStatus.textContent = '📍 Gerando coordenadas...';
-    try {
-      const { data: resultado, error: erroFn } = await supabase.functions.invoke('geocodificar-endereco', {
-        body: {
-          cep: cepDigitado,
-          endereco: $('#im-endereco').value.trim(),
-          numero: $('#im-numero').value.trim(),
-          bairro: $('#im-bairro').value.trim(),
-          cidade: $('#im-cidade').value.trim(),
-        },
-      });
-      if (!erroFn && resultado?.encontrado) {
-        $('#im-latitude').value = resultado.latitude;
-        $('#im-longitude').value = resultado.longitude;
-        const aproximado = resultado.precisao === 'bairro' || resultado.precisao === 'cidade';
-        if (camposStatus) {
-          camposStatus.textContent = aproximado
-            ? '📍 Coordenadas geradas (aproximadas — endereço exato não encontrado no mapa).'
-            : '✅ Endereço e coordenadas preenchidos automaticamente.';
-        }
-      } else if (camposStatus) {
-        camposStatus.textContent = enderecoResolvido ? '✅ Endereço preenchido. Não foi possível gerar coordenadas.' : '⚠️ CEP não encontrado.';
-      }
-    } catch {
-      if (camposStatus) camposStatus.textContent = '⚠️ Erro ao gerar coordenadas — pode preencher latitude/longitude manualmente.';
+    const end = await buscarEnderecoPorCep(cepDigitado);
+    if (end) {
+      // Só preenche o que estiver vazio — não sobrescreve o que o corretor já digitou.
+      if (!$('#im-endereco').value.trim() && end.logradouro) $('#im-endereco').value = end.logradouro;
+      if (!$('#im-bairro').value.trim() && end.bairro) $('#im-bairro').value = end.bairro;
+      if (end.cidade) $('#im-cidade').value = end.cidade;
+      if (end.uf) $('#im-estado').value = end.uf;
     }
-    if (camposStatus) setTimeout(() => { camposStatus.hidden = true; }, 4000);
-  });
+
+    aviso('📍 Gerando coordenadas...');
+    const dadosBusca = {
+      cep: cepDigitado,
+      endereco: $('#im-endereco').value.trim(),
+      numero: $('#im-numero').value.trim(),
+      bairro: $('#im-bairro').value.trim(),
+      cidade: $('#im-cidade').value.trim(),
+      uf: $('#im-estado').value.trim(),
+      coordsCep: end?.coords || null,
+    };
+
+    let resultado = null;
+    // 1º: Edge Function (mantida). Se a precisão for só bairro/cidade, tenta o restante antes de se contentar.
+    try {
+      const { data, error } = await supabase.functions.invoke('geocodificar-endereco', {
+        body: { cep: cepDigitado, endereco: dadosBusca.endereco, numero: dadosBusca.numero, bairro: dadosBusca.bairro, cidade: dadosBusca.cidade },
+      });
+      if (!error && data?.encontrado) {
+        const c = coordValida(data.latitude, data.longitude);
+        if (c) resultado = { ...c, precisao: data.precisao === 'endereco_viacep' ? 'rua' : data.precisao };
+      }
+    } catch { /* cai para a busca direta */ }
+
+    if (!resultado || resultado.precisao === 'bairro' || resultado.precisao === 'cidade') {
+      const direto = await gerarCoordenadas(dadosBusca);
+      const rank = { endereco: 5, rua: 4, cep: 3, bairro: 2, cidade: 1 };
+      if (direto && (!resultado || rank[direto.precisao] > rank[resultado.precisao])) resultado = direto;
+    }
+
+    // O corretor pode ter mudado o CEP enquanto buscávamos.
+    if ($('#im-cep').value.replace(/\D/g, '') !== cepDigitado) { cepBuscando = ''; return; }
+
+    if (resultado) {
+      $('#im-latitude').value = resultado.latitude;
+      $('#im-longitude').value = resultado.longitude;
+      aviso({
+        endereco: '✅ Endereço e coordenadas preenchidos automaticamente.',
+        rua: '✅ Coordenadas geradas pela rua (sem o número exato).',
+        cep: '📍 Coordenadas geradas pelo CEP (aproximadas).',
+        bairro: '📍 Coordenadas aproximadas do bairro — confira no mapa ou ajuste manualmente.',
+        cidade: '⚠️ Só foi possível a coordenada da cidade — preencha latitude/longitude manualmente se precisar do ponto exato.',
+      }[resultado.precisao]);
+    } else {
+      aviso(end
+        ? '⚠️ Endereço preenchido, mas não foi possível gerar as coordenadas. Preencha latitude/longitude manualmente ou use "📍 Gerar coordenadas em lote".'
+        : '⚠️ CEP não encontrado e coordenadas não geradas. Confira o CEP ou preencha manualmente.');
+    }
+    cepBuscando = resultado ? cepDigitado : ''; // se falhou, permite tentar de novo
+    if (camposStatus && resultado && resultado.precisao !== 'cidade' && resultado.precisao !== 'bairro') {
+      setTimeout(() => { camposStatus.hidden = true; }, 6000);
+    }
+  };
+  // Dispara ao completar 8 dígitos (digitando/colando) e ao sair do campo.
+  $('#im-cep').addEventListener('input', () => { if ($('#im-cep').value.replace(/\D/g, '').length === 8) buscarPorCep(); });
+  $('#im-cep').addEventListener('blur', buscarPorCep);
 
   Array.from($$('.im-portal-check')).forEach((chk) => {
     chk.addEventListener('change', () => {
@@ -4132,6 +4265,9 @@ function bindImovelForm(im = {}) {
       aceita_financiamento: $('#im-financiamento').checked,
       elegivel_mcmv: $('#im-mcmv').checked,
       aceita_permuta: $('#im-permuta').checked,
+      aceita_pets: $('#im-pets').value === '' ? null : $('#im-pets').value === '1',
+      aceita_criancas: $('#im-criancas').value === '' ? null : $('#im-criancas').value === '1',
+      mobiliado: $('#im-mobiliado').value === '' ? null : $('#im-mobiliado').value === '1',
       imovel_luxo: $('#im-luxo').checked,
       caracteristicas: parseTagsLocal($('#im-caracteristicas').value),
       comodos: parseTagsLocal($('#im-comodos').value),
@@ -4313,6 +4449,9 @@ function bindImovelForm(im = {}) {
       }
     }
 
+    if ($('#im-precisou-parceiro').checked && !$('#im-parceiro').value) { toast('Selecione o corretor parceiro ou desmarque a opção.', true); return; }
+    if ($('#im-precisou-parceiro').checked && $('#im-parceiro').value === ($('#im-corretor').value || currentUsuario?.id)) { toast('O parceiro precisa ser outro corretor, diferente do angariador.', true); return; }
+
     const parseTags = (val) => val.split(',').map((s) => s.trim()).filter(Boolean);
 
     const payload = {
@@ -4322,6 +4461,7 @@ function bindImovelForm(im = {}) {
       latitude: $('#im-latitude').value ? Number($('#im-latitude').value) : null,
       longitude: $('#im-longitude').value ? Number($('#im-longitude').value) : null,
       corretor_responsavel_id: $('#im-corretor').value || (!id ? currentUsuario?.id : null) || null,
+      corretor_parceiro_id: ($('#im-precisou-parceiro').checked && $('#im-parceiro').value) || null,
       proprietario_id: proprietarioId,
       titulo: $('#im-titulo').value.trim(),
       codigo: $('#im-codigo').value.trim() || null,
@@ -4364,6 +4504,9 @@ function bindImovelForm(im = {}) {
       elegivel_mcmv: $('#im-mcmv').checked,
       aceita_financiamento: $('#im-financiamento').checked,
       aceita_permuta: $('#im-permuta').checked,
+      aceita_pets: $('#im-pets').value === '' ? null : $('#im-pets').value === '1',
+      aceita_criancas: $('#im-criancas').value === '' ? null : $('#im-criancas').value === '1',
+      mobiliado: $('#im-mobiliado').value === '' ? null : $('#im-mobiliado').value === '1',
       imovel_luxo: $('#im-luxo').checked,
       destaque: $('#im-destaque').checked,
       publicado: $('#im-publicado').checked,
@@ -4374,11 +4517,19 @@ function bindImovelForm(im = {}) {
       }, {}),
     };
 
-    const { error } = id
-      ? await supabase.from('imoveis').update(payload).eq('id', id)
-      : await supabase.from('imoveis').insert(payload);
+    const { data: imovelSalvo, error } = id
+      ? await supabase.from('imoveis').update(payload).eq('id', id).select('id').maybeSingle()
+      : await supabase.from('imoveis').insert(payload).select('id').maybeSingle();
 
     if (error) { toast('Erro ao salvar imóvel: ' + error.message, true); console.error(error); btn.disabled = false; btn.textContent = 'Salvar'; return; }
+    // Observação interna (tabela privada, só equipe)
+    const imovelIdObs = imovelSalvo?.id || id;
+    const textoObs = $('#im-obs-interna')?.value.trim() || '';
+    if (imovelIdObs && (textoObs || $('#im-obs-interna')?.defaultValue)) {
+      const { error: errObs } = await supabase.from('imoveis_observacao_interna')
+        .upsert({ imovel_id: imovelIdObs, texto: textoObs || null, atualizado_em: new Date().toISOString(), atualizado_por: currentUsuario?.id || null }, { onConflict: 'imovel_id' });
+      if (errObs) { toast('Imóvel salvo, mas a observação interna não foi salva: ' + errObs.message, true); console.error(errObs); }
+    }
     toast('Imóvel salvo com sucesso.');
     closeModal();
     loadImoveis();
@@ -5454,7 +5605,7 @@ async function contratoForm(c = {}) {
       <div class="form-row"><label>Multa por atraso (%)</label><input type="number" step="0.1" id="c-multa" value="${c.multa_percentual ?? 10}"></div>
       <div class="form-row"><label>Juros de mora (% ao mês)</label><input type="number" step="0.1" id="c-juros" value="${c.juros_diario_percentual ?? 1}"></div>
       <p class="full" style="font-size:.75rem;color:var(--gray-text);margin:-6px 0 4px;">Estes são os percentuais usados <em>se</em> você escolher cobrar a multa/juros. Não é automático: em Financeiro, cada cobrança em atraso tem o botão "Cobrar multa/juros".</p>
-      <div class="form-row"><label>Taxa de administração (%)</label><input type="number" step="0.1" id="c-taxa-adm" value="${c.taxa_administracao_percentual ?? 10}"></div>
+      <div class="form-row"><label>Taxa de administração (%)</label><input type="number" step="0.1" id="c-taxa-adm" value="${c.taxa_administracao_percentual ?? 12}"></div>
       <div class="form-row full" style="display:flex;align-items:center;gap:8px;">
         <input type="checkbox" id="c-retem-1-aluguel" ${(c.retem_primeiro_aluguel ?? true) ? 'checked' : ''} style="width:auto;">
         <label for="c-retem-1-aluguel" style="margin:0;">1º aluguel 100% para a imobiliária (não gera repasse no mês de início do contrato)</label>
@@ -7401,6 +7552,36 @@ function mostrarAbaConsorcio(aba) {
 $('#abaConsorcioPlanos')?.addEventListener('click', () => mostrarAbaConsorcio('planos'));
 $('#abaConsorcioCartas')?.addEventListener('click', () => mostrarAbaConsorcio('cartas'));
 
+// Feriados que o rodízio de leads (24h úteis) ignora — só gerência/admin
+async function loadFeriados() {
+  const box = $('#feriadosBox');
+  if (!box) return;
+  box.hidden = !podeVerFinanceiro;
+  if (!podeVerFinanceiro) return;
+  const tbody = $('#feriadosTable tbody');
+  const { data, error } = await supabase.from('feriados').select('data,nome').order('data');
+  if (error) { tbody.innerHTML = emptyRow(3, 'Erro ao carregar os feriados.'); console.error(error); return; }
+  const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  tbody.innerHTML = (data || []).length
+    ? data.map((f) => `<tr><td>${f.data.split('-').reverse().join('/')}</td><td>${esc(f.nome)}</td><td><button class="btn btn-ghost btn-sm" data-action="feriado-del" data-data="${f.data}">Remover</button></td></tr>`).join('')
+    : emptyRow(3, 'Nenhum feriado cadastrado.');
+}
+$('#feriadoForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { error } = await supabase.from('feriados').upsert({ data: $('#feriadoData').value, nome: $('#feriadoNome').value.trim() });
+  if (error) { toast('Não foi possível salvar o feriado.', true); console.error(error); return; }
+  $('#feriadoForm').reset();
+  toast('Feriado salvo.');
+  loadFeriados();
+});
+$('#feriadosTable')?.addEventListener('click', async (e) => {
+  if (e.target.dataset.action !== 'feriado-del') return;
+  if (!confirm('Remover este feriado do rodízio?')) return;
+  const { error } = await supabase.from('feriados').delete().eq('data', e.target.dataset.data);
+  if (error) { toast('Não foi possível remover.', true); console.error(error); return; }
+  loadFeriados();
+});
+
 // =====================================================================
 // EQUIPE
 // =====================================================================
@@ -7466,6 +7647,18 @@ function usuarioForm(u = {}) {
       <p style="grid-column:1/-1;font-size:.78rem;color:var(--gray-text);margin-top:-8px;">Desmarque pra tirar temporariamente esse corretor do rodízio de novos leads (ex: férias, fora do escritório) sem desativar o acesso dele ao sistema.</p>
       <div class="form-row full"><label class="check-row"><input type="checkbox" id="u-atende-consorcio" ${u.atende_consorcio ? 'checked' : ''}> Atende leads de consórcio (entra na roleta de consórcio; precisa estar com "Recebe leads" marcado)</label></div>
       <div class="form-row full"><label class="check-row"><input type="checkbox" id="u-visivel-site" ${(u.id ? u.visivel_no_site !== false : false) ? 'checked' : ''}> Aparecer na página de equipe do site</label></div>
+      ${podeVerFinanceiro ? `
+      <fieldset class="doc-fieldset" style="grid-column:1/-1;">
+        <legend>Dados de pagamento (visíveis só para administração, gerência e o próprio corretor)</legend>
+        <div class="form-row"><label>Tipo de chave Pix</label>
+          <select id="u-pix-tipo">
+            <option value="">—</option>
+            <option value="cpf">CPF</option><option value="cnpj">CNPJ</option><option value="celular">Celular</option><option value="email">E-mail</option><option value="aleatoria">Chave aleatória</option>
+          </select></div>
+        <div class="form-row"><label>Chave Pix</label><input id="u-pix-chave"></div>
+        <div class="form-row"><label>Nome do titular</label><input id="u-pix-titular"></div>
+        <div class="form-row"><label>Banco</label><input id="u-pix-banco" placeholder="Ex.: Itaú"></div>
+      </fieldset>` : ''}
       ${!u.id ? '<p style="grid-column:1/-1;font-size:.78rem;color:var(--gray-text);">Novo integrante começa oculto do site — marque a opção acima quando quiser publicá-lo. Depois de salvar, crie o login dele em Supabase → Authentication → Users com esse mesmo e-mail, para ele conseguir acessar o CRM.</p>' : ''}
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" id="cancelUsuario">Cancelar</button>
@@ -7537,6 +7730,15 @@ document.addEventListener('click', async (e) => {
 
 function bindUsuarioForm() {
   $('#cancelUsuario').addEventListener('click', closeModal);
+  if (podeVerFinanceiro && $('#u-id').value) {
+    supabase.from('corretor_pagamento').select('*').eq('usuario_id', $('#u-id').value).maybeSingle().then(({ data }) => {
+      if (!data) return;
+      $('#u-pix-tipo').value = data.pix_tipo || '';
+      $('#u-pix-chave').value = data.pix_chave || '';
+      $('#u-pix-titular').value = data.titular_nome || '';
+      $('#u-pix-banco').value = data.banco || '';
+    });
+  }
   $('#u-foto-file').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -7577,9 +7779,24 @@ function bindUsuarioForm() {
     };
     if (!id && !payload.foto_url) delete payload.foto_url;
 
-    const { error } = id
+    let { error } = id
       ? await supabase.from('usuarios').update(payload).eq('id', id)
       : await supabase.from('usuarios').insert(payload);
+    if (!error && podeVerFinanceiro && $('#u-pix-chave')) {
+      let uid = id;
+      if (!uid) {
+        const { data: novo } = await supabase.from('usuarios').select('id').eq('email', payload.email).maybeSingle();
+        uid = novo?.id;
+      }
+      const pg = {
+        pix_tipo: $('#u-pix-tipo').value || null, pix_chave: $('#u-pix-chave').value.trim() || null,
+        titular_nome: $('#u-pix-titular').value.trim() || null, banco: $('#u-pix-banco').value.trim() || null,
+      };
+      if (uid && (pg.pix_chave || pg.titular_nome || pg.banco)) {
+        const r = await supabase.from('corretor_pagamento').upsert({ usuario_id: uid, ...pg, atualizado_em: new Date().toISOString() });
+        if (r.error) error = r.error;
+      }
+    }
 
     btn.disabled = false;
     btn.textContent = 'Salvar';
@@ -8971,6 +9188,53 @@ const MODELOS_DOC = [
     ],
   },
   {
+    id: 'recibo_comissao',
+    arquivo: null,
+    somenteGestao: true,
+    compacto: true,
+    titulo: 'Recibo de Comissão do Corretor',
+    descricao: 'Somente gerência e administração. Recibo timbrado para o corretor assinar ao receber comissão (adiantamento de 30% ou saldo de 70%), com o imposto proporcional discriminado e a regra de estorno. Também sai pronto pelo botão "Recibo" em Negócios › Comissões.',
+    nomeArquivoTag: 'corretor_nome',
+    computar(dados) {
+      const n = (v) => parseValorBR(v || '');
+      const base = n(dados.honorario_base);
+      const pct = n(dados.percentual_corretor);
+      const bruto = n(dados.valor_bruto);
+      const imposto = n(dados.imposto_valor);
+      const retencoes = n(dados.retencoes_valor);
+      const liquido = Math.round((bruto - imposto - retencoes) * 100) / 100;
+      const linhas = [
+        `Honorários (base desta parcela) | ${formatValorBR(base)}`,
+        `Sua participação (${formatValorBR(pct).replace(',00', '')}%) | ${formatValorBR(Math.round(base * pct) / 100)}`,
+        `Valor desta parcela (bruto) | ${formatValorBR(bruto)}`,
+        `(−) Imposto proporcional${imposto ? '' : ' (só no saldo de 70%)'} | ${formatValorBR(imposto)}`,
+      ];
+      if (retencoes) linhas.push(`(−) Retenções obrigatórias por lei | ${formatValorBR(retencoes)}`);
+      linhas.push(`Valor líquido recebido | ${formatValorBR(liquido)}`);
+      dados.itens_recibo = linhas.join('\n');
+      dados.valor_liquido = formatValorBR(liquido);
+      dados.valor_liquido_extenso = valorPorExtensoDoc(formatValorBR(liquido));
+      if (dados.data_pagamento && /^\d{4}-\d{2}-\d{2}$/.test(dados.data_pagamento)) {
+        const [ano, mes, dia] = dados.data_pagamento.split('-');
+        dados.data_pagamento = `${dia}/${mes}/${ano}`;
+      }
+    },
+    campos: [
+      { tag: 'corretor_nome', rotulo: 'Corretor(a) — nome completo' },
+      { tag: 'corretor_cpf', rotulo: 'CPF do corretor(a)' },
+      { tag: 'referencia_negocio', rotulo: 'Negócio (ex.: VEN-038 · venda R$ 116.000,00)', full: true },
+      { tag: 'etapa_comissao', rotulo: 'Referente a', full: true, default: 'adiantamento de 30% sobre os honorários recebidos' },
+      { tag: 'honorario_base', rotulo: 'Honorários (base desta parcela, R$)' },
+      { tag: 'percentual_corretor', rotulo: 'Participação do corretor (%)', default: '30' },
+      { tag: 'valor_bruto', rotulo: 'Valor desta parcela — bruto (R$)' },
+      { tag: 'imposto_valor', rotulo: 'Imposto proporcional descontado (R$) — só no saldo de 70%', default: '0,00' },
+      { tag: 'retencoes_valor', rotulo: 'Retenções obrigatórias por lei (R$), se houver', default: '0,00' },
+      { tag: 'data_pagamento', rotulo: 'Data do pagamento', tipo: 'date' },
+      { tag: 'forma_pagamento', rotulo: 'Forma de pagamento', full: true, default: 'PIX' },
+      { tag: 'observacao_recibo', rotulo: 'Observação (honorário total, comissão total e o que ainda falta pagar — preenchida automaticamente pelo botão Recibo)', tipo: 'textarea', linhas: 4 },
+    ],
+  },
+  {
     id: 'parceria',
     arquivo: 'contrato_parceria_imobiliarias.docx',
     titulo: 'Contrato de Parceria (imobiliária ou corretor autônomo)',
@@ -10024,7 +10288,7 @@ async function loadGeradorView() {
     <p class="doc-modelos-ajuda full">${podeVerFinanceiro
       ? 'Escolha um modelo, preencha os dados e gere o documento em PDF, pronto para assinatura. Gerente e administrador podem editar o texto de qualquer modelo em "Editar texto".'
       : 'Escolha um modelo, preencha os dados e gere o documento em PDF, pronto para assinatura. O download fica disponível após gerar.'}</p>
-  ` + MODELOS_DOC.map((m) => {
+  ` + MODELOS_DOC.filter((m) => !m.somenteGestao || podeVerFinanceiro).map((m) => {
     const personalizado = modelosPersonalizadosSet.has(m.id);
     return `
     <div class="doc-modelo-card">
@@ -10068,6 +10332,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.dataset.action === 'doc-gerar') {
     const modelo = MODELOS_DOC.find((m) => m.id === e.target.dataset.id);
     if (!modelo) return;
+    if (modelo.somenteGestao && !podeVerFinanceiro) { toast('Somente gerente e administrador podem emitir este documento.', true); return; }
     openModal(documentoDocForm(modelo), { wide: true });
     bindDocumentoDocForm(modelo);
   }
@@ -11415,3 +11680,42 @@ async function carregarInstituicoes() {
 // INIT
 // =====================================================================
 checkSession();
+
+// Abre o Recibo de Comissão já preenchido (chamado em Negócios › Comissões). Só gestão.
+window.abrirReciboComissao = async function (valores) {
+  if (!podeVerFinanceiro) { toast('Somente gerente e administrador podem emitir este documento.', true); return; }
+  if (!configSiteDocCache) {
+    const { data } = await supabase.from('config_site').select('*').eq('id', 1).maybeSingle();
+    configSiteDocCache = data || {};
+  }
+  // CPF do corretor: busca no cadastro de pessoas pelo nome, se existir.
+  if (valores?.corretor_nome && !valores.corretor_cpf) {
+    const { data: pes } = await supabase.from('pessoas').select('cpf_cnpj').ilike('nome', valores.corretor_nome).limit(1);
+    if (pes?.[0]?.cpf_cnpj) valores.corretor_cpf = pes[0].cpf_cnpj;
+  }
+  const modelo = MODELOS_DOC.find((m) => m.id === 'recibo_comissao');
+  if (!modelo) return;
+  openModal(documentoDocForm(modelo), { wide: true });
+  bindDocumentoDocForm(modelo);
+  Object.entries(valores || {}).forEach(([tag, v]) => { const el = $('#doc-' + tag); if (el && v != null) el.value = v; });
+};
+
+
+// Parceiro de angariação: mostra/oculta o seletor e a prévia em R$ (70% angariador / 30% parceiro).
+function atualizarPreviaParceiro() {
+  const chk = document.getElementById('im-precisou-parceiro');
+  if (!chk) return;
+  const wrap = document.getElementById('im-parceiro-wrap');
+  wrap.hidden = !chk.checked;
+  if (!chk.checked) return;
+  const fin = document.getElementById('im-finalidade')?.value;
+  const venda = Number(document.getElementById('im-valor-venda')?.value) || 0;
+  const loc = Number(document.getElementById('im-valor-locacao')?.value) || 0;
+  const r = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const linhas = [];
+  if (fin !== 'locacao' && venda) { const t = venda * 0.06 * 0.10; linhas.push(`Venda (estimativa com honorário de 6%): angariação ${r(t)} → angariador ${r(t * 0.7)} · parceiro ${r(t * 0.3)}`); }
+  if (fin !== 'venda' && loc) { const t = loc * 0.10; linhas.push(`Locação: angariação ${r(t)} → angariador ${r(t * 0.7)} · parceiro ${r(t * 0.3)}`); }
+  document.getElementById('im-parceiro-previa').textContent = linhas.join(' | ') || 'Informe o valor de venda/locação para ver a prévia.';
+}
+document.addEventListener('change', (e) => { if (e.target.closest?.('#imovelForm')) atualizarPreviaParceiro(); });
+document.addEventListener('input', (e) => { if (e.target.id === 'im-valor-venda' || e.target.id === 'im-valor-locacao') atualizarPreviaParceiro(); });

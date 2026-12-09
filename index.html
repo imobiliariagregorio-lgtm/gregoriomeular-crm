@@ -571,6 +571,19 @@
           <tbody></tbody>
         </table>
       </div>
+      <div class="nav-financeiro" id="feriadosBox" hidden style="margin-top:24px">
+        <h2 style="font-size:1.1rem;margin-bottom:4px">Feriados do rodízio de leads</h2>
+        <p style="color:#4B5563;margin:0 0 12px">O prazo de 24h úteis para atender o lead (seg–sex, 9h–18h) não conta nestes dias.</p>
+        <form id="feriadoForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <input type="date" id="feriadoData" required>
+          <input type="text" id="feriadoNome" placeholder="Nome do feriado" required style="min-width:220px">
+          <button class="btn btn-primary" type="submit">Adicionar</button>
+        </form>
+        <div class="table-wrap"><table id="feriadosTable">
+          <thead><tr><th>Data</th><th>Feriado</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </div>
     </section>
 
     <!-- ===== DEPOIMENTOS ===== -->
@@ -735,6 +748,7 @@
       <div class="view-head">
         <div><h1 id="comissoesTitulo">💵 Minhas comissões</h1><p>Valores, impostos descontados e o que falta para liberar.</p></div>
         <button class="btn btn-primary" id="novoExtratoBtn" type="button" hidden>+ Lançamento</button>
+        <button class="btn btn-ghost" id="novaAngariacaoBtn" type="button" hidden>🏷️ Gerar angariação</button>
       </div>
       <div class="comissao-resumo" id="comissoesResumo"></div>
       <div id="comissoesExtrato"></div>
@@ -960,31 +974,30 @@
           <tr><th>Tipo</th><th>Sua parte</th></tr>
           <tr><td>Angariação de venda (com ou sem exclusividade), paga conforme a venda se efetiva</td><td>10%</td></tr>
           <tr><td>Angariação de locação, só após o recebimento do 1º aluguel</td><td>10% do 1º aluguel</td></tr>
+          <tr><td>Angariação com corretor parceiro (ele visita, fotografa e colhe o termo de autorização): o angariador fica com 70% e o parceiro com 30% da angariação. Sem desconto de imposto e só se a venda ou locação fechar</td><td>70% / 30%</td></tr>
           <tr><td>Locação por corretor com CRECI definitivo, após o 1º aluguel</td><td>20% do 1º aluguel</td></tr>
           <tr><td>Parceria com outra imobiliária ou corretor autônomo</td><td>50% do percentual acima</td></tr>
         </table>
-        <h3>Base de cálculo</h3>
-        <p>Honorários <b>efetivamente recebidos</b> pela imobiliária, <b>menos os impostos</b> sobre eles. Sobre a sua parte incidem as retenções do pagamento.</p>
-        <p><b>Exemplo:</b> honorários R$ 6.000 − imposto estimado de 6% = R$ 5.640. Parte de 30% = R$ 1.692. Adiantamento de 30% = R$ 507,60. INSS de 11% = R$ 55,84. Você recebe R$ 451,76.</p>
-        <h3>Adiantamento por etapa (limite acumulado)</h3>
+        <h3>Base de cálculo e imposto</h3>
+        <p>Sua parte é calculada sobre os <b>honorários totais</b> do negócio. A imobiliária paga <b>6% de imposto</b> sobre o honorário total; o restante é dividido entre você e a imobiliária. Você arca só com a parte do imposto proporcional à sua porcentagem, e ela é descontada <b>somente no saldo de 70%</b>.</p>
+        <h3>Quando você recebe</h3>
         <table>
           <tr><th>Etapa</th><th>Libera</th></tr>
           <tr><td>Só proposta aceita</td><td>0%</td></tr>
-          <tr><td>Contrato assinado e sinal pago (sem passar de metade do sinal)</td><td>até 30%</td></tr>
-          <tr><td>Crédito aprovado e certidões regulares</td><td>até 50%</td></tr>
-          <tr><td>Escritura lavrada ou registro final</td><td>saldo (100%)</td></tr>
+          <tr><td>Compromisso de compra e venda assinado (documento gerado no CRM)</td><td>30% da sua parte, sem desconto de imposto</td></tr>
+          <tr><td>Conclusão final da venda (escritura ou registro)</td><td>70% da sua parte, menos o imposto proporcional</td></tr>
         </table>
+        <p><b>Exemplo:</b> honorários de R$ 7.900, corretor com 40% (30% de venda + 10% de angariação) = R$ 3.160. Entraram R$ 6.000 no sinal: adiantamento de 30% × 40% × R$ 6.000 = <b>R$ 720</b>. Quando entrarem os R$ 1.900: mais <b>R$ 228</b>. Na conclusão: 70% = R$ 2.212, menos imposto de 40% × 6% × R$ 7.900 = R$ 189,60, você recebe <b>R$ 2.022,40</b>. Total: R$ 2.970,40.</p>
         <ul>
-          <li>O adiantamento é faculdade da imobiliária e incide só sobre o que <b>já entrou</b>.</li>
+          <li>O adiantamento é faculdade da imobiliária e incide sempre só sobre o que <b>já entrou</b>.</li>
           <li>Sem sinal pago, nada é adiantado. Antes de liberar, conferem-se certidões do vendedor e matrícula.</li>
-          <li>Venda financiada: no máximo 30% antes do crédito aprovado e da engenharia do banco.</li>
           <li><b>Estorno:</b> venda cancelada ou comissão indevida, devolve em até 10 dias da notificação; pode ser compensado em comissões futuras.</li>
           <li>Cada adiantamento exige recibo assinado.</li>
         </ul>
         <h3>Pagamento e impostos</h3>
         <ul>
-          <li>Quintas-feiras (feriado: próximo dia útil), com Nota Fiscal ou, para quem não emite, RPA.</li>
-          <li>No RPA descontam-se só as retenções legais: INSS (11%, até o teto do mês), IRRF (conforme a tabela do mês) e ISS (conforme o município), quando cabíveis. Você recebe o comprovante.</li>
+          <li>Quintas-feiras (feriado: próximo dia útil). <b>Você não precisa emitir nota fiscal</b>: a imobiliária emite o recibo, com o imposto proporcional já descontado no saldo.</li>
+          <li>Você recebe o comprovante de cada pagamento.</li>
         </ul>
         <h3>Desligamento</h3>
         <ul>
