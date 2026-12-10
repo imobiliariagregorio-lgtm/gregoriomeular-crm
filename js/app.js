@@ -2405,11 +2405,15 @@ function renderResumoDestaque() {
 
 async function loadImoveis() {
   const wrap = $('#imoveisCards');
-  const { data, error } = await supabase
-    .from('imoveis')
-    .select('*, corretor:usuarios!corretor_responsavel_id(id,nome:nome_exibicao)')
-    .order('criado_em', { ascending: false });
+  const [{ data, error }, { data: usuariosFiltro }] = await Promise.all([
+    supabase
+      .from('imoveis')
+      .select('*, corretor:usuarios!corretor_responsavel_id(id,nome:nome_exibicao)')
+      .order('criado_em', { ascending: false }),
+    supabase.from('usuarios').select('id,nome:nome_exibicao').order('nome'),
+  ]);
   if (error) { wrap.innerHTML = `<p class="empty-state">Erro ao carregar imóveis.</p>`; console.error(error); return; }
+  imoveisUsuariosFiltro = usuariosFiltro || [];
   imoveisCache = (data || []).filter((im) => !(souCorretor && im.status === 'alugado')).slice().sort((a, b) => {
     const pa = IMOVEL_STATUS_PRIORIDADE[a.status] ?? 1.5;
     const pb = IMOVEL_STATUS_PRIORIDADE[b.status] ?? 1.5;
@@ -2437,9 +2441,33 @@ function atualizarContagemFiltroStatus() {
   });
 }
 
+let imoveisUsuariosFiltro = [];
+
+// Filtros "Corretor" (responsável) e "Parceria" (corretor parceiro) da lista de imóveis.
+// Só lista quem realmente aparece em algum imóvel; usa nome_exibicao (Luiz = "Administração").
+function popularFiltrosCorretorImoveis() {
+  const selC = $('#imoveisFiltroCorretor');
+  const selP = $('#imoveisFiltroParceiro');
+  if (!selC || !selP) return;
+  const idsResp = new Set(imoveisCache.map((im) => im.corretor_responsavel_id).filter(Boolean));
+  const idsParc = new Set(imoveisCache.map((im) => im.corretor_parceiro_id).filter(Boolean));
+  const chave = [...idsResp].sort().join(',') + '|' + [...idsParc].sort().join(',') + '|' + imoveisUsuariosFiltro.length;
+  if (selC.dataset.chave === chave) return;
+  const nomeDe = (id) => imoveisUsuariosFiltro.find((u) => u.id === id)?.nome || 'Corretor';
+  const ordena = (ids) => [...ids].sort((a, b) => nomeDe(a).localeCompare(nomeDe(b), 'pt-BR'));
+  const vC = selC.value, vP = selP.value;
+  selC.innerHTML = '<option value="">Todos os corretores</option>' + ordena(idsResp).map((id) => `<option value="${id}">${escapeHtml(nomeDe(id))}</option>`).join('');
+  selP.innerHTML = '<option value="">Parceria (todos)</option><option value="__com__">Com parceria</option><option value="__sem__">Sem parceria</option>'
+    + ordena(idsParc).map((id) => `<option value="${id}">Parceiro: ${escapeHtml(nomeDe(id))}</option>`).join('');
+  selC.value = vC; if (selC.value !== vC) selC.value = '';
+  selP.value = vP; if (selP.value !== vP) selP.value = '';
+  selC.dataset.chave = chave;
+}
+
 function renderImoveisTable() {
   const wrap = $('#imoveisCards');
   renderResumoDestaque();
+  popularFiltrosCorretorImoveis();
   popularFiltroEntrega();
   const termo = semAcento(($('#imoveisSearch')?.value || '').trim());
   const tipoFiltro = $('#imoveisFiltroTipo')?.value || '';
@@ -2447,6 +2475,8 @@ function renderImoveisTable() {
   const nivelFiltro = $('#imoveisFiltroDestaque')?.value || '';
   const entregaFiltro = $('#imoveisFiltroEntrega')?.value || '';
   const statusFiltro = $('#imoveisFiltroStatus')?.value || '';
+  const corretorFiltro = $('#imoveisFiltroCorretor')?.value || '';
+  const parceiroFiltro = $('#imoveisFiltroParceiro')?.value || '';
   $$('.destaque-chip').forEach((btn) => btn.classList.toggle('is-ativo', nivelFiltro === btn.dataset.nivel));
   atualizarContagemFiltroStatus();
 
@@ -2455,6 +2485,10 @@ function renderImoveisTable() {
     : imoveisCache;
   if (statusFiltro) filtrados = filtrados.filter((im) => statusDoImovelParaFiltro(im.status) === statusFiltro);
   if (tipoFiltro) filtrados = filtrados.filter((im) => im.tipo === tipoFiltro);
+  if (corretorFiltro) filtrados = filtrados.filter((im) => im.corretor_responsavel_id === corretorFiltro);
+  if (parceiroFiltro === '__com__') filtrados = filtrados.filter((im) => !!im.corretor_parceiro_id);
+  else if (parceiroFiltro === '__sem__') filtrados = filtrados.filter((im) => !im.corretor_parceiro_id);
+  else if (parceiroFiltro) filtrados = filtrados.filter((im) => im.corretor_parceiro_id === parceiroFiltro);
   if (nivelFiltro) filtrados = filtrados.filter((im) => nivelParaFiltro(im, portalFiltro) === nivelFiltro);
   if (entregaFiltro === '__lancamentos__') filtrados = filtrados.filter((im) => im.situacao === 'lancamento');
   else if (entregaFiltro === '__sem__') filtrados = filtrados.filter((im) => im.situacao === 'lancamento' && !im.previsao_entrega);
@@ -2573,6 +2607,8 @@ $('#imoveisFiltroStatus')?.addEventListener('change', () => { imoveisPagina = 1;
 $('#imoveisFiltroDestaque').addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 $('#imoveisFiltroPortal').addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 $('#imoveisFiltroEntrega')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
+$('#imoveisFiltroCorretor')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
+$('#imoveisFiltroParceiro')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 
 // Gera latitude/longitude em lote para imóveis que já têm CEP mas ainda não têm coordenadas.
 // A geocodificação em si roda na Edge Function "geocodificar-endereco" (Nominatim/OSM não libera
@@ -2652,6 +2688,12 @@ $('#imoveisXmlSelecionarTodos')?.addEventListener('click', () => {
     ? imoveisCache.filter((im) => bateBuscaPorPalavras(termo, [im.titulo, im.codigo, im.bairro, im.corretor?.nome].filter(Boolean).join(' ')))
     : imoveisCache;
   if (statusSel) filtrados = filtrados.filter((im) => statusDoImovelParaFiltro(im.status) === statusSel);
+  const corSel = $('#imoveisFiltroCorretor')?.value || '';
+  const parSel = $('#imoveisFiltroParceiro')?.value || '';
+  if (corSel) filtrados = filtrados.filter((im) => im.corretor_responsavel_id === corSel);
+  if (parSel === '__com__') filtrados = filtrados.filter((im) => !!im.corretor_parceiro_id);
+  else if (parSel === '__sem__') filtrados = filtrados.filter((im) => !im.corretor_parceiro_id);
+  else if (parSel) filtrados = filtrados.filter((im) => im.corretor_parceiro_id === parSel);
   filtrados.forEach((im) => imoveisSelecionadosXML.add(im.id));
   renderImoveisTable();
   toast(`${filtrados.length} imóvel(is) selecionado(s).`);
