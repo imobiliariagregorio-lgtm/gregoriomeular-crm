@@ -337,9 +337,8 @@
       clausula(27, 'da retomada antecipada do imóvel pelo locador', 'A presente locação é celebrada por prazo determinado de {prazo_meses} meses, comprometendo-se as partes a respeitar integralmente sua vigência. Durante o prazo contratual, o LOCADOR somente poderá reaver o imóvel nas hipóteses expressamente previstas na Lei nº 8.245/91, especialmente: (I) por mútuo acordo entre as partes; (II) em decorrência de infração legal ou contratual praticada pelo LOCATÁRIO; (III) por falta de pagamento dos aluguéis, encargos ou demais obrigações pecuniárias assumidas neste contrato; (IV) para realização de reparações urgentes determinadas pelo Poder Público que não possam ser executadas com a permanência do LOCATÁRIO, ou que este se recuse a consentir; (V) nas demais hipóteses de retomada previstas na legislação aplicável.'),
       subitem('Parágrafo único: ocorrendo qualquer das hipóteses acima, o LOCADOR poderá promover as medidas judiciais cabíveis para retomada do imóvel, observados os prazos, notificações e demais requisitos legais.'),
       clausula(28, 'do foro e da assinatura eletrônica', 'O presente contrato passa a vigorar entre as partes a partir de {data_inicio}. Para dirimir dúvidas emergentes deste contrato, elege-se o foro da comarca de {cidade_contrato}, com renúncia expressa a qualquer outro, por mais privilegiado que seja.'),
-      par('E, por estarem assim justas e contratadas, as partes firmam o presente instrumento por meio de assinatura presencial ou eletrônica, em vias de igual teor e forma, na presença das testemunhas abaixo, obrigando-se por si e seus herdeiros e/ou sucessores ao fiel cumprimento de todas as cláusulas e condições aqui listadas.', { margin: [0, 14, 0, 0] }),
-      assinaturas(['{^sem_assinatura_locador}LOCADOR(A) — {locador_nome}{/sem_assinatura_locador}', '{locatario_nome}', '{#tem_locatario2}{locatario2_nome}{/tem_locatario2}', '{#tem_locatario3}{locatario3_nome}{/tem_locatario3}', 'PELA ADMINISTRADORA — {imobiliaria_nome}']),
-      testemunhas(),
+      par('E, por estarem assim justas e contratadas, as partes firmam o presente instrumento por meio de assinatura presencial ou eletrônica, em vias de igual teor e forma, obrigando-se por si e seus herdeiros e/ou sucessores ao fiel cumprimento de todas as cláusulas e condições aqui listadas.', { margin: [0, 14, 0, 0] }),
+      assinaturas(['{locatario_nome}', '{#tem_locatario2}{locatario2_nome}{/tem_locatario2}', '{#tem_locatario3}{locatario3_nome}{/tem_locatario3}', 'PELA ADMINISTRADORA — {imobiliaria_nome}']),
       disclaimer(),
     ],
 
@@ -410,9 +409,8 @@
       subitem('Parágrafo terceiro: o LOCATÁRIO não terá direito à retenção do pagamento do aluguel ou de qualquer quantia devida, sob alegação de exigências não atendidas.'),
       subitem('Parágrafo quarto: o LOCATÁRIO não poderá escusar-se do pagamento de diferenças de aluguéis, impostos, taxas condominiais ou outros ônus, mesmo sob alegação de que o pagamento não lhe foi exigido na época fixada neste contrato.'),
       clausula(21, 'do foro', 'O presente contrato passa a vigorar entre as partes a partir de {data_inicio}, elegendo as partes o foro da comarca de {cidade_contrato} para dirimir quaisquer dúvidas provenientes da execução e cumprimento deste instrumento, com renúncia a qualquer outro, por mais privilegiado que seja.'),
-      par('E, por estarem assim justas e contratadas, as partes firmam o presente instrumento em vias de igual teor e forma, na presença das testemunhas abaixo, para que surta seus legais e jurídicos efeitos, obrigando-se por si e seus herdeiros e/ou sucessores ao fiel cumprimento de todas as cláusulas e condições listadas neste contrato, ficando assim irrevogável.', { margin: [0, 14, 0, 0] }),
-      assinaturas(['{^sem_assinatura_locador}LOCADOR(A) — {locador_nome}{/sem_assinatura_locador}', '{locatario_nome}', '{#tem_locatario2}{locatario2_nome}{/tem_locatario2}', 'PELA ADMINISTRADORA — {imobiliaria_nome}']),
-      testemunhas(),
+      par('E, por estarem assim justas e contratadas, as partes firmam o presente instrumento em vias de igual teor e forma, para que surta seus legais e jurídicos efeitos, obrigando-se por si e seus herdeiros e/ou sucessores ao fiel cumprimento de todas as cláusulas e condições listadas neste contrato, ficando assim irrevogável.', { margin: [0, 14, 0, 0] }),
+      assinaturas(['{locatario_nome}', '{#tem_locatario2}{locatario2_nome}{/tem_locatario2}', 'PELA ADMINISTRADORA — {imobiliaria_nome}']),
       disclaimer(),
     ],
 
