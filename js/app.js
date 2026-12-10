@@ -177,8 +177,29 @@ async function showApp(session) {
   $('#appShell').hidden = false;
   $('#userEmail').textContent = session.user.email;
 
-  const { data: usuario } = await supabase.from('usuarios').select('*').eq('auth_user_id', session.user.id).maybeSingle();
+  // Carrega o perfil (cargo) com tentativas: no hard refresh o token pode ainda não estar pronto
+  // e a consulta falha em silêncio — antes isso deixava o menu sem "Gestão" e com itens faltando.
+  let usuario = null;
+  for (let tentativa = 0; tentativa < 4 && !usuario; tentativa++) {
+    if (tentativa > 0) {
+      await new Promise((r) => setTimeout(r, 400 * tentativa));
+      try { await supabase.auth.refreshSession(); } catch (_) {}
+    }
+    try {
+      const { data } = await supabase.from('usuarios').select('*').eq('auth_user_id', session.user.id).maybeSingle();
+      usuario = data || null;
+    } catch (_) { usuario = null; }
+  }
   currentUsuario = usuario || null;
+  const avisoPerm = document.getElementById('avisoPermissoes');
+  if (avisoPerm) avisoPerm.remove();
+  if (!currentUsuario) {
+    const aviso = document.createElement('div');
+    aviso.id = 'avisoPermissoes';
+    aviso.style.cssText = 'background:#F58220;color:#fff;padding:8px 14px;text-align:center;font-weight:600;';
+    aviso.innerHTML = 'Não foi possível carregar suas permissões. <a href="#" style="color:#fff;text-decoration:underline" onclick="location.reload();return false;">Recarregar</a>';
+    $('#appShell').prepend(aviso);
+  }
 
   // Tema salvo do usuário (sobrepõe o que veio do localStorage, se diferente)
   if (currentUsuario?.tema) aplicarTema(currentUsuario.tema, false);
