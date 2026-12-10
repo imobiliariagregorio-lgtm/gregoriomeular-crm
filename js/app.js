@@ -10202,7 +10202,8 @@ async function coletarDadosDocumentoDoc(modelo) {
     imobiliaria_endereco_completo: [cs.endereco, [cs.cidade || 'Fazenda Rio Grande', cs.estado || 'PR'].filter(Boolean).join('/')].filter(Boolean).join(' — '),
     imobiliaria_telefone: cs.whatsapp_telefone || cs.telefone_fixo || '',
     imobiliaria_email: cs.email || '',
-    corretor_nome: currentUsuario?.nome || '',
+    // Se o modelo tem o campo corretor_nome (ex.: recibo de comissão), vale o que está no formulário, não o usuário logado.
+    corretor_nome: dados.corretor_nome || currentUsuario?.nome || '',
     corretor_creci: currentUsuario?.creci || '',
     cidade_contrato: cs.cidade || 'Fazenda Rio Grande',
     data_extenso: hoje.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }),
