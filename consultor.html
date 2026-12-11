@@ -251,6 +251,18 @@
   .mini-row .reason{color:var(--gray-dark); font-size:11.5px;}
   .mini-row .price{font-family:'IBM Plex Mono',monospace; font-weight:600; color:var(--navy); white-space:nowrap;}
 
+
+  .fonte-dados{font-size:11px;color:var(--gray-dark);margin-top:6px;}
+  .fonte-dados a{color:var(--orange);font-weight:700;}
+  .skeleton-grid{display:flex;flex-direction:column;gap:14px;margin-top:16px;}
+  .skeleton{height:150px;border-radius:12px;background:linear-gradient(90deg,#eceff4 25%,#f7f8fb 50%,#eceff4 75%);background-size:200% 100%;animation:sk 1.2s infinite;}
+  @keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  .tag.encaixe{background:var(--amber-bg);color:var(--amber);}
+  .tag.encaixe.full{background:var(--green-bg);color:var(--green);}
+  .encaixe-line{font-size:11.5px;font-weight:700;color:var(--navy);margin:8px 0 2px;}
+  .origem-minima{font-size:11px;color:var(--gray-dark);line-height:1.5;margin:6px 0 4px;}
+  .ordem-note{font-size:11.5px;color:var(--gray-dark);margin:0 0 4px;}
+
   footer.note{
     max-width:1360px;margin:8px auto 40px;padding:0 28px;
     font-size:11px;color:var(--gray-dark); line-height:1.7;
@@ -426,7 +438,8 @@
       <h2>Produtos recomendados</h2>
       <p>Cruzando renda, entrada, parcela, região, quartos e prazo com os lançamentos disponíveis (dados ao vivo do CRM).</p>
       <div id="modalidadeBanner"></div>
-      <div class="count-pill" id="countPill">— </div>
+      <div class="count-pill" id="countPill">⏳ Carregando imóveis do CRM...</div>
+      <div class="fonte-dados" id="fonteDados"></div>
     </div>
     <div id="resultsArea">
       <div class="empty-state">
@@ -438,15 +451,7 @@
   </div>
 </div>
 
-<footer class="note">
-  Simulação de pré-qualificação para uso interno da equipe comercial — não substitui a análise oficial do banco/Caixa/Cohapar/construtora.
-  Os imóveis exibidos são buscados ao vivo do CRM (lançamentos com status disponível).
-  <b>Modalidade do cliente</b> é definida automaticamente: Investimento → Crédito Investidor; não é o primeiro imóvel ou renda acima de R$ 13.000 → SBPE (financiamento convencional, sem Cohapar/subsídio Caixa); caso contrário → MCMV.
-  Taxas MCMV e subsídio Caixa por faixa de renda são estimativas. Cohapar considerado apenas para os empreendimentos habilitados no programa (renda até R$ 6.450 — subsídio de R$ 20.000, ou R$ 80.000 para responsável com 60+ anos).
-  <b>Crédito associativo</b> (apoio à produção): banco financia 80% do valor de avaliação, liberado só após a entrega das chaves; os 20% restantes (já abatidos de Cohapar/subsídio Caixa) são pagos via sinal de ato + até 3 balões (≈55% da renda cada) + parcelamento com a construtora em até 48 meses (fluxo de obras, prazo padrão — confirme o real com cada incorporadora). Durante a obra o cliente também paga "apoio à produção" (juros de obra), que começa por volta de R$ 300/mês e aumenta com o andamento — não incluído no cálculo fechado, pois varia mês a mês por incorporadora.
-  Alguns empreendimentos (ex: Venezian, Vivale Garden, Mendoza) têm <b>regra especial de aprovação</b>: renda mínima fixa (aceitando holerite ou renda informal/autônoma) e sinal de ato com valor fixo, cadastrados individualmente no imóvel.
-  <b>Regras de fiador e pró-soluto</b> variam por empreendimento (Treviso, Creta, Milos, Colinas do Norte, California III, Solar do Vale Veneza/Nações, Venezian) e aparecem automaticamente como aviso no card do imóvel quando aplicável — sempre confirme com o gestor antes de repassar a condição ao cliente.
-</footer>
+<footer class="note" id="rodape"><!-- gerado por rodapeHtml() a partir de REGRAS: texto e cálculo usam a mesma fonte --></footer>
 
 <script>
 /* =========================================================
@@ -454,7 +459,10 @@
    ========================================================= */
 const SUPABASE_URL = 'https://yiyhspddvrypifxfzzdm.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_JQK9ls0HmQDrGGOW8ClvDA_ehiFAUJd';
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+// cache:'no-store' — dados de imóveis nunca vêm de cache do navegador
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  global: { fetch: (url, opts) => fetch(url, { ...(opts||{}), cache: 'no-store' }) }
+});
 
 const FASE_OBRA_LABEL = {
   breve_lancamento: 'Breve lançamento',
@@ -465,20 +473,59 @@ const FASE_OBRA_LABEL = {
 
 let IMOVEIS = [];
 let dadosCarregados = false;
+let carregadoEm = null;
+let carregando = false;
+
+function mostrarCarregando(){
+  document.getElementById('countPill').innerHTML = '⏳ Carregando imóveis do CRM...';
+  document.getElementById('modalidadeBanner').innerHTML = '';
+  document.getElementById('resultsArea').innerHTML = `
+    <div class="empty-state">
+      <div class="ico">⏳</div>
+      <h3>Carregando imóveis do CRM...</h3>
+      <p>O ranking só aparece depois que todos os lançamentos disponíveis forem carregados — assim a lista e os valores não saem incompletos.</p>
+    </div>
+    <div class="skeleton-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>`;
+}
+
+function atualizarFonteDados(){
+  const el = document.getElementById('fonteDados');
+  if (!dadosCarregados || !carregadoEm){ el.innerHTML = ''; return; }
+  const hh = carregadoEm.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+  el.innerHTML = `Dados do CRM carregados às ${hh} · ${IMOVEIS.length} lançamento(s) disponível(is) · <a href="#" id="btnAtualizar">atualizar agora</a>`;
+  document.getElementById('btnAtualizar').addEventListener('click', (e)=>{ e.preventDefault(); carregarImoveis(); });
+}
 
 async function carregarImoveis() {
-  const { data, error } = await sb
-    .from('imoveis')
-    .select('titulo,codigo,cidade,bairro,tipo,quartos,area_total,area_construida,fase_obra,previsao_entrega,elegivel_mcmv,elegivel_cohapar,valor_venda,credito_associativo,prazo_fluxo_obras,renda_minima_aprovacao,aceita_renda_informal,exige_documentacao_limpa,valor_ato_fixo,situacao,status,grupo_empreendimento')
-    .eq('situacao', 'lancamento')
-    .eq('status', 'disponivel');
+  if (carregando) return;
+  carregando = true;
+  // Enquanto carrega (ou recarrega), NADA do ranking anterior fica visível: sem cache de sessão.
+  dadosCarregados = false;
+  IMOVEIS = [];
+  atualizarFonteDados();
+  mostrarCarregando();
 
-  if (error) {
-    document.getElementById('resultsArea').innerHTML = `<div class="empty-state"><div class="ico">⚠️</div><h3>Não foi possível carregar os lançamentos</h3><p>Verifique a conexão e recarregue a página.</p></div>`;
+  let resp;
+  try {
+    resp = await sb
+      .from('imoveis')
+      .select('titulo,codigo,cidade,bairro,tipo,quartos,area_total,area_construida,fase_obra,previsao_entrega,elegivel_mcmv,elegivel_cohapar,valor_venda,credito_associativo,prazo_fluxo_obras,renda_minima_aprovacao,aceita_renda_informal,exige_documentacao_limpa,valor_ato_fixo,situacao,status,grupo_empreendimento')
+      .eq('situacao', 'lancamento')
+      .eq('status', 'disponivel')
+      .order('codigo', { ascending: true });
+  } catch (e) {
+    resp = { error: e };
+  }
+  carregando = false;
+
+  if (resp.error) {
+    document.getElementById('countPill').innerHTML = '';
+    document.getElementById('resultsArea').innerHTML = `<div class="empty-state"><div class="ico">⚠️</div><h3>Não foi possível carregar os lançamentos</h3><p>Verifique a conexão e <a href="#" id="btnTentar">tente novamente</a>.</p></div>`;
+    document.getElementById('btnTentar').addEventListener('click', (e)=>{ e.preventDefault(); carregarImoveis(); });
     return;
   }
 
-  IMOVEIS = (data || []).map((im) => ({
+  IMOVEIS = (resp.data || []).map((im) => ({
     empreendimento: im.titulo || im.codigo,
     unidade: im.titulo || '',
     codigo: im.codigo,
@@ -501,7 +548,47 @@ async function carregarImoveis() {
   })).filter((im) => im.valorVenda > 0);
 
   dadosCarregados = true;
+  carregadoEm = new Date();
+  atualizarFonteDados();
+  atualizarRodape();
   render();
+}
+
+/* =========================================================
+   REGRAS — ÚNICA FONTE DE VERDADE
+   O cálculo e o texto do rodapé/banners leem DAQUI. Para mudar um teto,
+   corte ou taxa, altere só este bloco (valores confirmados pelo gestor).
+   ========================================================= */
+const REGRAS = {
+  mcmv: {
+    rendaTeto: 13000,                                   // acima disso → SBPE
+    faixasRenda: [3200, 5000, 9600, 13000],
+    taxasFaixa: [[3200, 0.045], [5000, 0.07], [9600, 0.09], [13000, 0.105]],
+    subsidioCaixaMax: 55000,
+  },
+  sbpe: {
+    rendaTeto: null,   // sem teto implementado no cálculo (pendente de confirmação do gestor)
+  },
+  cohapar: {
+    geral: 20000,
+    idoso: 80000,
+    rendaMax: 6450,        // subsídio só até esta renda
+    valorVendaMax: null,   // sem teto de valor de venda implementado (pendente de confirmação do gestor)
+    avisoProximidadePct: 0.10, // avisa quando a renda está a menos de 10% abaixo do teto
+  },
+};
+
+// Regras próprias de empreendimentos específicos (casadas pelo título).
+// Os valores numéricos (renda mínima, sinal fixo) vêm do cadastro do imóvel — não são duplicados aqui.
+const REGRAS_EMPREENDIMENTO = [
+  { id:'mendoza', test:(t)=> t.includes('mendoza'),
+    semFluxoObra:true,              // cliente paga o sinal e depois o financiamento
+    rendaAprovadaAbaixoPiso:2530.27 // simulação aprovada pela Pride abaixo do piso cadastrado
+  },
+];
+function regraEmpreendimento(im){
+  const t = (im.empreendimento||'').toLowerCase();
+  return REGRAS_EMPREENDIMENTO.find(r=>r.test(t)) || null;
 }
 
 /* =========================================================
@@ -513,29 +600,21 @@ const ASSUMP = {
   taxaGenericaConv: 0.11,
   prazoMeses: { mcmv: 420, conv: 360 },
   comprometimento: 0.30,
-  cohapar: { geral: 20000, idoso: 80000, rendaMax: 6450 },
-  // Faixas MCMV atualizadas (regras novas): Faixa 1 até R$3.200 (subsídio até R$55.000, cobre até 95% do imóvel),
-  // Faixa 2 de R$3.200,01 a R$5.000 (subsídio decrescente e proporcional à renda, até R$55.000 no piso da faixa),
-  // Faixa 3 de R$5.000,01 a R$9.600 (sem subsídio, só juros reduzidos), Faixa 4 até R$13.000 (sem subsídio).
-  faixasRendaMcmv: [3200, 5000, 9600, 13000],
-  taxaFaixasMcmv: [[3200, 0.045], [5000, 0.07], [9600, 0.09], [13000, 0.105]],
-  mcmvRendaTeto: 13000,
   baloePctRenda: 0.55,
   fluxoObrasPadrao: 48
 };
 
 function taxaPorFaixa(renda){
-  for (const [lim, taxa] of ASSUMP.taxaFaixasMcmv){ if (renda <= lim) return taxa; }
-  return ASSUMP.taxaFaixasMcmv[ASSUMP.taxaFaixasMcmv.length-1][1];
+  const t = REGRAS.mcmv.taxasFaixa;
+  for (const [lim, taxa] of t){ if (renda <= lim) return taxa; }
+  return t[t.length-1][1];
 }
-// Subsídio Caixa por faixa de renda (regras novas do MCMV):
-// Faixa 1 (até R$3.200): subsídio fixo de até R$55.000.
-// Faixa 2 (R$3.200,01 a R$5.000): proporcional à renda — decresce linearmente de R$55.000 (no piso) até R$0 (no teto).
-// Faixa 3 e 4 (acima de R$5.000): sem subsídio Caixa, só juros reduzidos.
+// Subsídio Caixa por faixa: Faixa 1 fixo até o máximo; Faixa 2 decresce linearmente até zero; acima, sem subsídio.
 function subsidioCaixaPorFaixa(renda){
-  const [f1, f2] = ASSUMP.faixasRendaMcmv;
-  if (renda <= f1) return 55000;
-  if (renda <= f2) return Math.max(0, 55000 * (1 - (renda - f1) / (f2 - f1)));
+  const [f1, f2] = REGRAS.mcmv.faixasRenda;
+  const max = REGRAS.mcmv.subsidioCaixaMax;
+  if (renda <= f1) return max;
+  if (renda <= f2) return Math.max(0, max * (1 - (renda - f1) / (f2 - f1)));
   return 0;
 }
 function pmtPrice(principal, taxaAnual, prazoMeses){
@@ -545,6 +624,7 @@ function pmtPrice(principal, taxaAnual, prazoMeses){
   return principal * (taxaMensal*Math.pow(1+taxaMensal,prazoMeses)) / (Math.pow(1+taxaMensal,prazoMeses)-1);
 }
 function fmtR$(v){ return 'R$ ' + Math.round(v).toLocaleString('pt-BR'); }
+function fmtR$2(v){ return 'R$ ' + Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function mesesAte(dataStr){
   if (!dataStr) return null;
   const alvo = new Date(dataStr+'T00:00:00');
@@ -560,10 +640,42 @@ function formaRendaFormal(tipoRenda){
 function modalidadeCliente(cli){
   if (cli.objetivo === 'investimento') return 'investidor';
   if (cli.primeiroImovel !== 'sim') return 'sbpe';
-  if (cli.renda > ASSUMP.mcmvRendaTeto) return 'sbpe';
+  if (cli.renda > REGRAS.mcmv.rendaTeto) return 'sbpe';
+  if (REGRAS.sbpe.rendaTeto != null && cli.renda > REGRAS.sbpe.rendaTeto) return 'sbpe';
   return 'mcmv';
 }
+function motivoModalidade(cli){
+  if (cli.objetivo === 'investimento') return 'objetivo de investimento';
+  if (cli.primeiroImovel !== 'sim') return 'não é o primeiro imóvel';
+  if (cli.renda > REGRAS.mcmv.rendaTeto) return `renda acima de ${fmtR$(REGRAS.mcmv.rendaTeto)}`;
+  return '';
+}
 const MODALIDADE_LABEL = { mcmv:'MCMV', sbpe:'SBPE (convencional)', investidor:'Crédito Investidor' };
+
+/* Rodapé gerado a partir de REGRAS e dos cadastros — texto e cálculo nunca divergem */
+function atualizarRodape(){
+  const R = REGRAS;
+  const especiais = IMOVEIS.filter(im=>im.rendaMinimaAprovacao != null).map(im=>{
+    const reg = regraEmpreendimento(im);
+    const partes = [`renda a partir de ${fmtR$(im.rendaMinimaAprovacao)}`];
+    if (im.valorAtoFixo != null) partes.push(`sinal fixo de ${fmtR$(im.valorAtoFixo)}`);
+    if (reg && reg.semFluxoObra) partes.push('sem fluxo de obra (o cliente paga o sinal e depois o financiamento)');
+    return `<b>${im.empreendimento.split(' — ')[0]}</b>: ${partes.join(', ')}`;
+  });
+  const tetoSbpe = R.sbpe.rendaTeto != null ? ` Teto de renda do SBPE: ${fmtR$(R.sbpe.rendaTeto)}/mês.` : '';
+  const cohVenda = R.cohapar.valorVendaMax != null ? ` e valor de venda até ${fmtR$(R.cohapar.valorVendaMax)}` : '';
+  document.getElementById('rodape').innerHTML = `
+  Simulação de pré-qualificação para uso interno da equipe comercial — não substitui a análise oficial do banco/Caixa/Cohapar/construtora.
+  Os imóveis exibidos são buscados ao vivo do CRM (lançamentos com status disponível).
+  <b>Modalidade do cliente</b> é definida automaticamente: Investimento → Crédito Investidor; não é o primeiro imóvel ou renda acima de ${fmtR$(R.mcmv.rendaTeto)} → SBPE (financiamento convencional, sem Cohapar/subsídio Caixa); caso contrário → MCMV (teto de renda ${fmtR$(R.mcmv.rendaTeto)}/mês).${tetoSbpe}
+  Taxas MCMV e subsídio Caixa por faixa de renda são estimativas (taxa anual por faixa: ${R.mcmv.taxasFaixa.map(([l,t])=>`até ${fmtR$(l)} = ${(t*100).toFixed(1).replace('.',',')}%`).join('; ')}). A taxa sobe com a renda do cliente, por isso a renda mínima estimada também sobe.
+  <b>Subsídio Cohapar</b>: considerado apenas para os empreendimentos habilitados no programa, com renda até ${fmtR$(R.cohapar.rendaMax)}${cohVenda} — ${fmtR$(R.cohapar.geral)}, ou ${fmtR$(R.cohapar.idoso)} para responsável com 60+ anos. Acima do teto o subsídio some de uma vez e o fluxo mensal sobe.
+  <b>Crédito associativo</b> (apoio à produção): banco financia 80% do valor de avaliação, liberado só após a entrega das chaves; os 20% restantes (já abatidos de Cohapar/subsídio Caixa) são pagos via sinal de ato + até 3 balões (≈${Math.round(ASSUMP.baloePctRenda*100)}% da renda cada) + parcelamento com a construtora em até ${ASSUMP.fluxoObrasPadrao} meses (fluxo de obras, prazo padrão — confirme o real com cada incorporadora). Durante a obra o cliente também paga "apoio à produção" (juros de obra), que começa por volta de R$ 300/mês e aumenta com o andamento — não incluído no cálculo fechado.
+  <b>Entrada, FGTS e veículo</b> informados abatem primeiro o saldo da entrada; o que sobra além da entrada necessária abate o valor financiado (reduzindo parcela pós-chave e renda mínima). Dinheiro e sinal oferecido cobrem o sinal de ato; FGTS e veículo só abatem o saldo.
+  <b>Sinal de ato</b>: OK quando o sinal oferecido (mais entrada em dinheiro) é maior ou igual ao exigido pelo empreendimento. Onde não há sinal fixo cadastrado, usa-se o sinal oferecido pelo cliente.
+  ${especiais.length ? `<b>Regras especiais de aprovação</b> (cadastradas no imóvel): ${especiais.join(' · ')}.` : ''}
+  <b>Regras de fiador e pró-soluto</b> variam por empreendimento (Treviso, Creta, Milos, Colinas do Norte, California III, Solar do Vale Veneza/Nações, Venezian) e aparecem automaticamente como aviso no card do imóvel quando aplicável — sempre confirme com o gestor antes de repassar a condição ao cliente.`;
+}
 
 /* =========================================================
    REGRAS DE FIADOR / PRÓ-SOLUTO POR EMPREENDIMENTO
@@ -603,57 +715,131 @@ function analisar(im, cli){
           mcmv: imMcmv, cohapar, valorVenda, associativo, fluxoObrasPadrao,
           rendaMinimaAprovacao, aceitaRendaInformal, exigeDocumentacaoLimpa, valorAtoFixo } = im;
 
+  const renda = cli.renda || 0;
   const modalidade = modalidadeCliente(cli);
   const usaMcmvRegras = (modalidade === 'mcmv') && imMcmv;
   const regraEspecial = rendaMinimaAprovacao != null;
+  const regraEmp = regraEmpreendimento(im);
+  const semFluxoObra = !!(associativo && regraEmp && regraEmp.semFluxoObra);
 
   // crédito associativo sempre financia 80/20, independente da faixa MCMV
   const entradaPct = associativo ? 0.20 : (usaMcmvRegras ? ASSUMP.entradaPctMcmv : ASSUMP.entradaPctConv);
   const entradaIdeal = valorVenda*entradaPct;
   const financiado = valorVenda-entradaIdeal;
   const prazo = usaMcmvRegras ? ASSUMP.prazoMeses.mcmv : ASSUMP.prazoMeses.conv;
-  const taxa = usaMcmvRegras ? taxaPorFaixa(cli.renda||0) : ASSUMP.taxaGenericaConv;
-  const parcela = pmtPrice(financiado, taxa, prazo);
+  const taxa = usaMcmvRegras ? taxaPorFaixa(renda) : ASSUMP.taxaGenericaConv;
+
+  // Subsídios (regras em REGRAS)
+  const C = REGRAS.cohapar;
+  const cohaparValorOk = C.valorVendaMax == null || valorVenda <= C.valorVendaMax;
+  const cohaparPotencial = (cohapar && usaMcmvRegras && cohaparValorOk) ? (cli.idoso ? C.idoso : C.geral) : 0;
+  const subsidioCohapar = renda <= C.rendaMax ? cohaparPotencial : 0;
+  const subsidioCaixa = usaMcmvRegras ? subsidioCaixaPorFaixa(renda) : 0;
+
+  // Recursos do cliente: dinheiro, FGTS e veículo/outro bem
+  const dinheiro = cli.entradaDinheiro || 0, fgts = cli.fgts || 0, veiculo = cli.veiculo || 0;
+  const recursosTotal = dinheiro + fgts + veiculo;
+
+  // Estrutura de pagamento da entrada, dado um valor de subsídio Cohapar (permite simular "com/sem" Cohapar)
+  function estrutura(subsCoh){
+    const entradaLiquida = Math.max(0, entradaIdeal - subsCoh - subsidioCaixa);
+    let sinal = 0, sinalExigido = 0, sinalFixo = false, usadoNoSinal = 0;
+    if (associativo){
+      sinalFixo = valorAtoFixo != null;
+      sinalExigido = sinalFixo ? valorAtoFixo : 0;
+      // sinal fixo é sempre o valor cadastrado (não varia com a renda); sem fixo, usa o sinal oferecido
+      sinal = sinalFixo ? valorAtoFixo : Math.min(entradaLiquida, cli.sinalAto||0);
+      usadoNoSinal = Math.max(0, Math.min(dinheiro, sinal - (cli.sinalAto||0)));
+    }
+    const recursosParaEntrada = recursosTotal - usadoNoSinal;
+    const restanteAposSinal = Math.max(0, entradaLiquida - sinal);
+    const aplicadoNaEntrada = Math.min(recursosParaEntrada, restanteAposSinal);
+    const excedente = Math.max(0, recursosParaEntrada - aplicadoNaEntrada); // abate o valor financiado
+    const restanteAposRecursos = restanteAposSinal - aplicadoNaEntrada;
+    let assoc = null;
+    if (associativo){
+      const valorBalao = ASSUMP.baloePctRenda * renda;
+      const totalBaloes = Math.min(restanteAposRecursos, valorBalao * (cli.numBaloes||0));
+      const restanteAposBaloes = Math.max(0, restanteAposRecursos - totalBaloes);
+      const mesesFluxo = semFluxoObra ? 0 : (fluxoObrasPadrao || ASSUMP.fluxoObrasPadrao);
+      const parcelaFluxoObras = semFluxoObra ? 0 : restanteAposBaloes / mesesFluxo;
+      assoc = { sinal, sinalFixo, sinalExigido, valorBalao, numBaloes: cli.numBaloes||0, totalBaloes,
+                restanteAposBaloes, mesesFluxo, parcelaFluxoObras, semFluxoObra,
+                saldoSemCobertura: semFluxoObra ? restanteAposBaloes : 0 };
+    }
+    return { entradaLiquida, sinal, sinalExigido, sinalFixo, usadoNoSinal, aplicadoNaEntrada, excedente, assoc };
+  }
+
+  const est = estrutura(subsidioCohapar);
+  const financiadoEfetivo = Math.max(0, financiado - est.excedente);
+  const parcela = pmtPrice(financiadoEfetivo, taxa, prazo);
   const rendaMinimaCalculada = parcela/ASSUMP.comprometimento;
   const rendaMinima = regraEspecial ? rendaMinimaAprovacao : rendaMinimaCalculada;
-
-  let subsidioCohapar = 0;
-  if (cohapar && usaMcmvRegras && (cli.renda||0) <= ASSUMP.cohapar.rendaMax){
-    subsidioCohapar = cli.idoso ? ASSUMP.cohapar.idoso : ASSUMP.cohapar.geral;
-  }
-  const subsidioCaixa = usaMcmvRegras ? subsidioCaixaPorFaixa(cli.renda||0) : 0;
-  const entradaLiquida = Math.max(0, entradaIdeal - subsidioCohapar - subsidioCaixa);
-  const fundosDisponiveis = (cli.entradaDinheiro||0) + (cli.fgts||0) + (cli.veiculo||0);
 
   const formaRendaOk = aceitaRendaInformal !== false || formaRendaFormal(cli.tipoRenda);
   const docOk = exigeDocumentacaoLimpa === false || !cli.restricao;
 
-  let assoc = null;
-  let entradaOk;
+  // Sinal / entrada
+  const sinalDisponivel = (cli.sinalAto||0) + dinheiro;           // dinheiro vivo para o sinal
+  let entradaOk, sinalFalta = 0;
   if (associativo){
-    const sinal = valorAtoFixo != null ? Math.min(valorAtoFixo, entradaLiquida) : Math.min(entradaLiquida, cli.sinalAto||0);
-    const restanteAposSinal = Math.max(0, entradaLiquida - sinal);
-    const valorBalao = ASSUMP.baloePctRenda * (cli.renda||0);
-    const totalBaloes = Math.min(restanteAposSinal, valorBalao * (cli.numBaloes||0));
-    const restanteAposBaloes = Math.max(0, restanteAposSinal - totalBaloes);
-    const mesesFluxo = fluxoObrasPadrao || ASSUMP.fluxoObrasPadrao;
-    const parcelaFluxoObras = restanteAposBaloes / mesesFluxo;
-    assoc = { sinal, sinalFixo: valorAtoFixo != null, valorBalao, numBaloes: cli.numBaloes||0, totalBaloes, restanteAposBaloes, mesesFluxo, parcelaFluxoObras };
-    entradaOk = regraEspecial ? (fundosDisponiveis >= sinal || !valorAtoFixo) : fundosDisponiveis >= sinal;
+    sinalFalta = Math.max(0, est.sinalExigido - sinalDisponivel);
+    entradaOk = sinalFalta <= 0;
   } else {
-    entradaOk = fundosDisponiveis >= entradaLiquida;
+    entradaOk = recursosTotal >= est.entradaLiquida;
   }
 
-  const rendaOk = regraEspecial
-    ? ((cli.renda||0) >= rendaMinima && formaRendaOk && docOk)
-    : ((cli.renda||0) >= rendaMinima);
+  const rendaAtingePiso = renda >= rendaMinima;
+  const rendaOk = regraEspecial ? (rendaAtingePiso && formaRendaOk && docOk) : rendaAtingePiso;
+  // renda abaixo do piso cadastrado, mas já aprovada caso a caso pela construtora
+  const rendaQuase = !!(regraEspecial && !rendaAtingePiso && formaRendaOk && docOk
+    && regraEmp && regraEmp.rendaAprovadaAbaixoPiso && Math.round(renda) >= Math.round(regraEmp.rendaAprovadaAbaixoPiso));
   const parcelaOk = !cli.parcelaDesejada || parcela <= cli.parcelaDesejada;
 
+  // Aviso do salto do Cohapar
+  let cohaparAviso = null;
+  if (cohaparPotencial > 0){
+    const comSub = estrutura(cohaparPotencial), semSub = estrutura(0);
+    const mensal = (e)=> (e.assoc && !semFluxoObra) ? e.assoc.parcelaFluxoObras : null;
+    const perdeu = renda > C.rendaMax;
+    const perto = !perdeu && renda >= C.rendaMax * (1 - C.avisoProximidadePct);
+    if (perdeu || perto){
+      const a = mensal(comSub), b = mensal(semSub);
+      if (a != null){
+        cohaparAviso = perdeu
+          ? `Sem subsídio Cohapar nesta renda — teto de ${fmtR$(C.rendaMax)}. Com o subsídio de ${fmtR$(cohaparPotencial)}, o fluxo cairia de ${fmtR$(b)}/mês para ${fmtR$(a)}/mês.`
+          : `Perto do teto do subsídio Cohapar (${fmtR$(C.rendaMax)}): acima disso o subsídio de ${fmtR$(cohaparPotencial)} some e o fluxo sobe de ${fmtR$(a)}/mês para ${fmtR$(b)}/mês.`;
+      } else {
+        cohaparAviso = perdeu
+          ? `Sem subsídio Cohapar nesta renda — teto de ${fmtR$(C.rendaMax)}. Com o subsídio de ${fmtR$(cohaparPotencial)}, a entrada necessária cairia de ${fmtR$(semSub.entradaLiquida)} para ${fmtR$(comSub.entradaLiquida)}.`
+          : `Perto do teto do subsídio Cohapar (${fmtR$(C.rendaMax)}): acima disso o subsídio de ${fmtR$(cohaparPotencial)} some e a entrada necessária sobe de ${fmtR$(comSub.entradaLiquida)} para ${fmtR$(semSub.entradaLiquida)}.`;
+      }
+    }
+  }
+
+  // Origem da renda mínima
+  const taxaTxt = (taxa*100).toFixed(1).replace('.',',') + '% a.a.';
+  const origemRendaMinima = regraEspecial
+    ? `Piso fixo cadastrado no imóvel (${fmtR$(rendaMinimaAprovacao)}) — não é calculado pela parcela.`
+    : `Mínima estimada = parcela pós-chave de ${fmtR$(parcela)} ÷ ${Math.round(ASSUMP.comprometimento*100)}% da renda (financiamento de ${fmtR$(financiadoEfetivo)} em ${prazo} meses a ${taxaTxt}${usaMcmvRegras ? ' — taxa da faixa de renda do cliente: sobe com a renda, por isso a mínima também sobe' : ''}).`;
+
+  // Encaixe: critérios atendidos
+  const criterios = [
+    { nome:'renda', ok:rendaOk },
+    { nome: associativo ? 'sinal' : 'entrada', ok:entradaOk },
+  ];
+  if (cli.parcelaDesejada) criterios.push({ nome:'parcela', ok:parcelaOk });
+  const critOk = criterios.filter(c=>c.ok).length;
+  const encaixe = { ok:critOk, total:criterios.length, pct:Math.round(critOk/criterios.length*100),
+                    faltam: criterios.filter(c=>!c.ok).map(c=>c.nome) };
+
   return { empreendimento, unidade, codigo, cidade, bairro, tipo, quartos, area, faseObra, previsaoEntrega,
-    mcmv: imMcmv, cohapar, associativo, valorVenda, entradaIdeal, financiado, parcela, rendaMinima,
-    subsidioCohapar, subsidioCaixa, entradaLiquida, fundosDisponiveis, rendaOk, entradaOk, parcelaOk,
-    modalidade, assoc, regraEspecial, rendaMinimaAprovacao, aceitaRendaInformal, exigeDocumentacaoLimpa,
-    formaRendaOk, docOk };
+    mcmv: imMcmv, cohapar, associativo, valorVenda, entradaIdeal, financiado, financiadoEfetivo, parcela, rendaMinima,
+    subsidioCohapar, subsidioCaixa, entradaLiquida: est.entradaLiquida, fundosDisponiveis: recursosTotal,
+    rendaOk, rendaQuase, entradaOk, parcelaOk, sinalFalta, sinalDisponivel,
+    recursos: { dinheiro, fgts, veiculo, total: recursosTotal, usadoNoSinal: est.usadoNoSinal, aplicadoNaEntrada: est.aplicadoNaEntrada, excedente: est.excedente },
+    modalidade, assoc: est.assoc, regraEspecial, rendaMinimaAprovacao, aceitaRendaInformal, exigeDocumentacaoLimpa,
+    formaRendaOk, docOk, valorAtoFixo, semFluxoObra, cohaparAviso, origemRendaMinima, encaixe };
 }
 
 function passaFiltrosDuros(im, cli){
@@ -728,11 +914,14 @@ function barClass(ok, parcial){
 function reasonsHtml(r, cli){
   const items = [];
   if (r.regraEspecial) {
+    const quase = !r.rendaOk && r.rendaQuase;
     items.push({
-      cls: r.rendaOk?'ok':'bad', ico: r.rendaOk?'✓':'✗',
+      cls: r.rendaOk?'ok':(quase?'warn':'bad'), ico: r.rendaOk?'✓':(quase?'!':'✗'),
       txt: r.rendaOk
         ? `<b>Renda aprova pela regra especial</b> <span class="txt">— a partir de ${fmtR$(r.rendaMinimaAprovacao)}/mês${r.formaRendaOk?'':' (mas forma de renda não bate)'}${r.docOk?'':' (mas exige nome sem restrição)'}</span>`
-        : `<b>Não atende a regra especial deste empreendimento</b> <span class="txt">— renda a partir de ${fmtR$(r.rendaMinimaAprovacao)}/mês${!r.formaRendaOk?', só aceita holerite/carteira assinada':''}${!r.docOk?', exige nome sem restrição (SPC/Serasa)':''}</span>`
+        : quase
+          ? `<b>Renda abaixo do piso de ${fmtR$(r.rendaMinimaAprovacao)}, mas pode ser aprovada</b> <span class="txt">— a construtora já aprovou caso a caso rendas a partir de ${fmtR$2(regraEmpreendimento({empreendimento:r.empreendimento}).rendaAprovadaAbaixoPiso)}. Não é garantia: confirme com o gestor antes de prometer ao cliente.</span>`
+          : `<b>Não atende a regra especial deste empreendimento</b> <span class="txt">— renda a partir de ${fmtR$(r.rendaMinimaAprovacao)}/mês${!r.formaRendaOk?', só aceita holerite/carteira assinada':''}${!r.docOk?', exige nome sem restrição (SPC/Serasa)':''}</span>`
     });
   } else {
     items.push({
@@ -744,12 +933,17 @@ function reasonsHtml(r, cli){
   }
 
   if (r.associativo){
-    items.push({
-      cls: r.entradaOk?'ok':'bad', ico: r.entradaOk?'✓':'✗',
-      txt: r.entradaOk
-        ? `<b>Sinal de ato cabe no bolso</b> <span class="txt">— precisa de ${fmtR$(r.assoc.sinal)} agora${r.assoc.sinalFixo?' (valor fixo do empreendimento)':''}</span>`
-        : `<b>Falta ${fmtR$(r.assoc.sinal-r.fundosDisponiveis)} para o sinal de ato</b> <span class="txt">— necessário ${fmtR$(r.assoc.sinal)}${r.assoc.sinalFixo?' (valor fixo do empreendimento)':''}</span>`
-    });
+    const a = r.assoc;
+    const exigido = a.sinalExigido, oferecido = r.sinalDisponivel;
+    let txt;
+    if (exigido > 0){
+      txt = r.entradaOk
+        ? `<b>Sinal de ato OK</b> <span class="txt">— exigido ${fmtR$(exigido)}, oferecido ${fmtR$(oferecido)}${a.sinalFixo?' (valor fixo do empreendimento)':''}</span>`
+        : `<b>Falta ${fmtR$(r.sinalFalta)} para o sinal de ato</b> <span class="txt">— necessário ${fmtR$(exigido)}, oferecido ${fmtR$(oferecido)}${a.sinalFixo?' (valor fixo do empreendimento)':''}</span>`;
+    } else {
+      txt = `<b>Sinal de ato</b> <span class="txt">— ${a.sinal>0 ? `${fmtR$(a.sinal)} oferecido pelo cliente` : 'nenhum sinal oferecido'} (sem sinal mínimo cadastrado neste empreendimento)</span>`;
+    }
+    items.push({ cls: r.entradaOk?'ok':'bad', ico: r.entradaOk?'✓':'✗', txt });
   } else {
     items.push({
       cls: r.entradaOk?'ok':'bad', ico: r.entradaOk?'✓':'✗',
@@ -771,13 +965,34 @@ function reasonsHtml(r, cli){
   let extra = [];
   if (r.subsidioCohapar>0) extra.push(`+ Subsídio Cohapar de ${fmtR$(r.subsidioCohapar)}`);
   if (r.subsidioCaixa>0) extra.push(`+ Subsídio Caixa de ${fmtR$(r.subsidioCaixa)} (estimado)`);
-  if (r.modalidade !== 'mcmv' && r.mcmv) extra.push(`⚠ Imóvel é elegível MCMV, mas o cliente não se enquadra (${r.modalidade==='investidor'?'objetivo de investimento':(cli.primeiroImovel!=='sim'?'não é o primeiro imóvel':'renda acima do teto')}) — cálculo usando ${MODALIDADE_LABEL[r.modalidade]}`);
+  if (r.recursos.total > 0){
+    const p = [];
+    if (r.recursos.dinheiro) p.push(`entrada em dinheiro ${fmtR$(r.recursos.dinheiro)}`);
+    if (r.recursos.fgts) p.push(`FGTS ${fmtR$(r.recursos.fgts)}`);
+    if (r.recursos.veiculo) p.push(`veículo/bem ${fmtR$(r.recursos.veiculo)}`);
+    let t = `Recursos do cliente: ${p.join(' + ')} = ${fmtR$(r.recursos.total)}.`;
+    if (r.recursos.usadoNoSinal > 0) t += ` ${fmtR$(r.recursos.usadoNoSinal)} cobrem parte do sinal.`;
+    t += ` ${fmtR$(r.recursos.aplicadoNaEntrada)} abatem o saldo da entrada.`;
+    if (r.recursos.excedente > 0) t += ` ${fmtR$(r.recursos.excedente)} excedem a entrada necessária e abatem o valor financiado (parcela pós-chave e renda mínima menores).`;
+    extra.push(t);
+  }
+  if (r.modalidade !== 'mcmv' && r.mcmv) extra.push(`⚠ Imóvel é elegível MCMV, mas o cliente não se enquadra (${motivoModalidade(cli)}) — cálculo usando ${MODALIDADE_LABEL[r.modalidade]}`);
   if (cli.restricao) extra.push('⚠ Cliente com restrição no CPF — análise de crédito pode travar, confirme antes de avançar');
 
   let warnItems = [];
+  if (r.cohaparAviso) warnItems.push(`<b>Subsídio Cohapar:</b> ${r.cohaparAviso}`);
+  if (r.regraEspecial){
+    const partes = [`renda a partir de ${fmtR$(r.rendaMinimaAprovacao)}`];
+    if (r.valorAtoFixo != null) partes.push(`sinal fixo de ${fmtR$(r.valorAtoFixo)}`);
+    if (r.semFluxoObra) partes.push('sem fluxo de obra — o cliente paga o sinal e depois o financiamento');
+    warnItems.push(`<b>Regra específica deste empreendimento:</b> ${partes.join(', ')}.`);
+  }
+  if (r.semFluxoObra && r.assoc.saldoSemCobertura > 0){
+    warnItems.push(`<b>Saldo de entrada sem cobertura:</b> restam ${fmtR$(r.assoc.saldoSemCobertura)} da entrada além do sinal${r.assoc.totalBaloes>0?' e dos balões':''}; neste empreendimento não há fluxo de obra — confirme com a construtora como esse saldo é pago.`);
+  }
   const regraF = r.associativo ? regraFiadorTxt(r) : null;
   if (regraF){
-    const semConfirmar = cli.temFiador !== 'sim' && !regraF.toLowerCase().includes('reforço');
+    const semConfirmar = !cli.temFiador && !regraF.toLowerCase().includes('reforço');
     warnItems.push(`<b>Regra específica deste empreendimento:</b> ${regraF}${semConfirmar ? ' — cliente ainda não confirmou ter fiador, verifique antes de avançar.' : ''}`);
   }
 
@@ -787,9 +1002,27 @@ function reasonsHtml(r, cli){
   return html;
 }
 
+function encaixeTxt(r){
+  const e = r.encaixe;
+  if (e.ok === e.total) return `Encaixe ${e.total} de ${e.total} critérios · 100%`;
+  return `Encaixe ${e.ok} de ${e.total} critérios · ${e.pct}% — falta: ${e.faltam.join(', ')}`;
+}
+
 function assocBoxHtml(r){
   if (!r.associativo) return '';
   const a = r.assoc;
+  if (a.semFluxoObra){
+    return `<div class="assoc-box">
+    <div class="assoc-title">🏗 Estrutura de pagamento — Crédito Associativo (sem fluxo de obra)</div>
+    <div class="assoc-grid">
+      <div class="a-stat"><div class="label">Sinal de ato${a.sinalFixo?' (fixo)':''}</div><div class="val">${fmtR$(a.sinal)}</div></div>
+      <div class="a-stat"><div class="label">${a.numBaloes} balão(ões)</div><div class="val">${fmtR$(a.totalBaloes)}</div></div>
+      <div class="a-stat"><div class="label">Fluxo de obra</div><div class="val">não há</div></div>
+      <div class="a-stat"><div class="label">Depois</div><div class="val">financiamento</div></div>
+    </div>
+    <div class="assoc-note">Neste empreendimento o cliente paga o sinal e, depois, o financiamento. Sem juros de fluxo de obra.</div>
+  </div>`;
+  }
   return `<div class="assoc-box">
     <div class="assoc-title">🏗 Estrutura de pagamento — Crédito Associativo</div>
     <div class="assoc-grid">
@@ -808,10 +1041,11 @@ function propCardHtml(r, cli, rank){
   if (r.cohapar && r.modalidade==='mcmv') tags.push('<span class="tag cohapar">Cohapar</span>');
   if (r.associativo) tags.push('<span class="tag associativo">Associativo</span>');
   if (r.regraEspecial) tags.push(`<span class="tag" style="background:var(--orange-dim);color:#8A4B0F;">🎯 Renda a partir de ${fmtR$(r.rendaMinimaAprovacao)}</span>`);
+  tags.push(`<span class="tag encaixe ${r.encaixe.ok===r.encaixe.total?'full':''}">${r.encaixe.ok}/${r.encaixe.total} · ${r.encaixe.pct}%</span>`);
 
   const rendaFill = Math.min(100, cli.renda>0 ? (cli.renda/r.rendaMinima)*100 : 0);
-  const baseEntrada = r.associativo ? r.assoc.sinal : r.entradaLiquida;
-  const entradaFill = baseEntrada>0 ? Math.min(100,(r.fundosDisponiveis/baseEntrada)*100) : 100;
+  const baseEntrada = r.associativo ? r.assoc.sinalExigido : r.entradaLiquida;
+  const entradaFill = baseEntrada>0 ? Math.min(100,((r.associativo?r.sinalDisponivel:r.fundosDisponiveis)/baseEntrada)*100) : 100;
   const parcelaFill = cli.parcelaDesejada ? Math.min(100,(cli.parcelaDesejada/r.parcela)*100) : (r.parcelaOk?100:50);
 
   return `
@@ -826,23 +1060,41 @@ function propCardHtml(r, cli, rank){
       <div class="tag-row">${tags.join('')}</div>
     </div>
 
+    <div class="encaixe-line">${encaixeTxt(r)}</div>
+
     <div class="stat-grid">
       <div class="stat"><div class="label">Valor</div><div class="val">${fmtR$(r.valorVenda)}</div></div>
       <div class="stat"><div class="label">${r.associativo?'Sinal de ato':'Entrada líquida'}</div><div class="val">${fmtR$(r.associativo?r.assoc.sinal:r.entradaLiquida)}</div></div>
       <div class="stat"><div class="label">Parcela ${r.associativo?'pós-chave':'est.'}</div><div class="val">${fmtR$(r.parcela)}</div></div>
       <div class="stat"><div class="label">Renda mínima</div><div class="val">${fmtR$(r.rendaMinima)}</div></div>
     </div>
+    <div class="origem-minima">ℹ️ ${r.origemRendaMinima}</div>
 
     ${assocBoxHtml(r)}
 
     <div class="bars">
-      <div class="bar-item"><div class="lbl"><span>Renda</span></div><div class="bar-track"><div class="bar-fill ${barClass(r.rendaOk, rendaFill>70)}" style="width:${Math.max(6,Math.min(100,rendaFill))}%"></div></div></div>
+      <div class="bar-item"><div class="lbl"><span>Renda</span></div><div class="bar-track"><div class="bar-fill ${barClass(r.rendaOk, rendaFill>70 || r.rendaQuase)}" style="width:${Math.max(6,Math.min(100,rendaFill))}%"></div></div></div>
       <div class="bar-item"><div class="lbl"><span>${r.associativo?'Sinal':'Entrada'}</span></div><div class="bar-track"><div class="bar-fill ${barClass(r.entradaOk, entradaFill>60)}" style="width:${Math.max(6,Math.min(100,entradaFill))}%"></div></div></div>
       <div class="bar-item"><div class="lbl"><span>Parcela</span></div><div class="bar-track"><div class="bar-fill ${barClass(r.parcelaOk, parcelaFill>60)}" style="width:${Math.max(6,Math.min(100,parcelaFill))}%"></div></div></div>
     </div>
 
     <ul class="reasons">${reasonsHtml(r, cli)}</ul>
   </div>`;
+}
+
+/* Distância até o encaixe total: menos critérios faltando primeiro; depois menor diferença em R$ */
+function gapEncaixe(r, cli){
+  const falta = r.associativo ? r.sinalFalta : Math.max(0, r.entradaLiquida - r.fundosDisponiveis);
+  return falta + Math.max(0, r.rendaMinima - cli.renda);
+}
+function cmpEncaixe(cli){
+  return (a,b)=>{
+    const fa = a.encaixe.faltam.length, fb = b.encaixe.faltam.length;
+    if (fa !== fb) return fa - fb;
+    const ga = gapEncaixe(a, cli), gb = gapEncaixe(b, cli);
+    if (ga !== gb) return ga - gb;
+    return a.valorVenda - b.valorVenda;
+  };
 }
 
 function render(){
@@ -852,7 +1104,8 @@ function render(){
   const banner = document.getElementById('modalidadeBanner');
 
   if (!dadosCarregados){
-    return; // ainda buscando do Supabase — carregarImoveis() chama render() de novo ao terminar
+    mostrarCarregando(); // nada do ranking aparece antes de todos os lançamentos serem carregados
+    return;
   }
 
   if (!cli.renda || cli.renda <= 0){
@@ -866,9 +1119,10 @@ function render(){
   }
 
   const modalidade = modalidadeCliente(cli);
+  const R = REGRAS;
   const bannerTxt = {
-    mcmv: '✓ Cliente se enquadra no MCMV — taxas reduzidas, Cohapar e subsídio Caixa aplicados quando o imóvel permitir.',
-    sbpe: `⚠ Cliente <b>não</b> se enquadra no MCMV (${cli.primeiroImovel!=='sim' ? 'não é o primeiro imóvel' : 'renda acima de R$ 13.000'}) — calculando com financiamento convencional (SBPE), sem Cohapar/subsídio Caixa.`,
+    mcmv: `✓ Cliente se enquadra no MCMV (primeiro imóvel, renda até ${fmtR$(R.mcmv.rendaTeto)}) — taxas reduzidas, Cohapar e subsídio Caixa aplicados quando o imóvel permitir.`,
+    sbpe: `⚠ Cliente <b>não</b> se enquadra no MCMV (${motivoModalidade(cli)}) — calculando com financiamento convencional (SBPE), sem Cohapar/subsídio Caixa.`,
     investidor: '⚠ Objetivo de investimento — calculando como Crédito Investidor (taxas de mercado, sem subsídios). Confirme condição específica com o banco.'
   };
   banner.innerHTML = `<div class="modalidade-banner ${modalidade}">${bannerTxt[modalidade]}</div>`;
@@ -885,46 +1139,37 @@ function render(){
     return;
   }
 
-  candidatos.sort((a,b)=>{
-    const scoreA = (a.rendaOk?1:0)+(a.entradaOk?1:0)+(a.parcelaOk?1:0);
-    const scoreB = (b.rendaOk?1:0)+(b.entradaOk?1:0)+(b.parcelaOk?1:0);
-    if (scoreB !== scoreA) return scoreB-scoreA;
-    const baseA = a.associativo ? a.assoc.sinal : a.entradaLiquida;
-    const baseB = b.associativo ? b.assoc.sinal : b.entradaLiquida;
-    const gapA = Math.max(0, baseA-a.fundosDisponiveis) + Math.max(0, a.rendaMinima-cli.renda);
-    const gapB = Math.max(0, baseB-b.fundosDisponiveis) + Math.max(0, b.rendaMinima-cli.renda);
-    if (gapA !== gapB) return gapA-gapB;
-    return a.valorVenda-b.valorVenda;
-  });
+  candidatos.sort(cmpEncaixe(cli));
 
   const compativeisTotal = candidatos.filter(c=>c.rendaOk && c.entradaOk && c.parcelaOk).length;
   pill.innerHTML = `<b>${compativeisTotal}</b>&nbsp;de ${candidatos.length} imóveis na região/perfil escolhidos batem 100% com esse cliente`;
 
   const top3 = candidatos.slice(0,3);
   const resto = candidatos.slice(3);
-  const restoOk = resto.filter(c=>(c.rendaOk?1:0)+(c.entradaOk?1:0)+(c.parcelaOk?1:0) >= 2);
-  const naoIndicados = resto.filter(c=>(c.rendaOk?1:0)+(c.entradaOk?1:0)+(c.parcelaOk?1:0) < 2);
+  // "compatíveis": falta no máximo 1 critério; "não indicados": falta mais de 1
+  const restoOk = resto.filter(c=>c.encaixe.faltam.length <= 1).sort(cmpEncaixe(cli));
+  const naoIndicados = resto.filter(c=>c.encaixe.faltam.length > 1).sort(cmpEncaixe(cli));
+  const ordemNota = `<p class="ordem-note">Ordenados do mais próximo ao mais distante do encaixe total: primeiro por menos critérios faltando, depois pela menor diferença em R$ (renda + sinal/entrada que faltam).</p>`;
 
   let html = `<div class="rank-grid">` + top3.map((r,i)=>propCardHtml(r, cli, i+1)).join('') + `</div>`;
 
   if (restoOk.length){
-    html += `<details class="more"><summary>Outras opções compatíveis (${restoOk.length})</summary><div class="inner">`;
+    html += `<details class="more"><summary>Outras opções compatíveis (${restoOk.length})</summary><div class="inner">${ordemNota}`;
     html += restoOk.map(r=>{
-      const motivo = !r.rendaOk ? 'renda um pouco abaixo' : !r.entradaOk ? (r.associativo?'falta parte do sinal':'falta parte da entrada') : !r.parcelaOk ? 'parcela acima do combinado' : 'boa opção alternativa';
-      return `<div class="mini-row"><div class="name">${r.empreendimento} — ${r.bairro}, ${r.cidade}</div><div class="reason">${motivo}</div><div class="price">${fmtR$(r.valorVenda)}</div></div>`;
+      const motivo = !r.rendaOk ? (r.rendaQuase ? 'renda abaixo do piso, mas já aprovada caso a caso' : 'renda um pouco abaixo') : !r.entradaOk ? (r.associativo?'falta parte do sinal':'falta parte da entrada') : !r.parcelaOk ? 'parcela acima do combinado' : 'boa opção alternativa';
+      return `<div class="mini-row"><div class="name">${r.empreendimento} — ${r.bairro}, ${r.cidade}</div><div class="reason">${motivo} · ${encaixeTxt(r)}</div><div class="price">${fmtR$(r.valorVenda)}</div></div>`;
     }).join('');
     html += `</div></details>`;
   }
 
   if (naoIndicados.length){
-    html += `<details class="more"><summary>Não indicados agora (${naoIndicados.length})</summary><div class="inner">`;
+    html += `<details class="more"><summary>Não indicados agora (${naoIndicados.length})</summary><div class="inner">${ordemNota}`;
     html += naoIndicados.map(r=>{
-      const base = r.associativo ? r.assoc.sinal : r.entradaLiquida;
       const motivos = [];
       if (!r.rendaOk) motivos.push(`renda insuficiente (falta ${fmtR$(r.rendaMinima-cli.renda)})`);
-      if (!r.entradaOk) motivos.push(`${r.associativo?'sinal':'entrada'} incompatível (falta ${fmtR$(base-r.fundosDisponiveis)})`);
+      if (!r.entradaOk) motivos.push(r.associativo ? `sinal incompatível (falta ${fmtR$(r.sinalFalta)})` : `entrada incompatível (falta ${fmtR$(r.entradaLiquida-r.fundosDisponiveis)})`);
       if (!r.parcelaOk) motivos.push('parcela acima do desejado');
-      return `<div class="mini-row"><div class="name">${r.empreendimento} — ${r.bairro}, ${r.cidade}</div><div class="reason">${motivos.join(' · ')}</div><div class="price">${fmtR$(r.valorVenda)}</div></div>`;
+      return `<div class="mini-row"><div class="name">${r.empreendimento} — ${r.bairro}, ${r.cidade}</div><div class="reason">${motivos.join(' · ')} · ${encaixeTxt(r)}</div><div class="price">${fmtR$(r.valorVenda)}</div></div>`;
     }).join('');
     html += `</div></details>`;
   }
