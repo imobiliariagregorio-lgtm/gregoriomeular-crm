@@ -8494,7 +8494,9 @@ async function carregarFiltrosHistoricoDocs() {
 
 async function carregarHistoricoDocumentos() {
   const tbody = $('#historicoDocsTable tbody');
-  if (!podeVerFinanceiro) { tbody.innerHTML = emptyRow(7, 'Acesso restrito a gerente e administrador.'); return; }  await carregarFiltrosHistoricoDocs();
+  // Histórico liberado para gerente/admin e corretores ativos (RLS no banco já restringe por usuário ativo).
+  if (!podeVerFinanceiro && !souCorretor) { tbody.innerHTML = emptyRow(7, 'Acesso restrito a usuários ativos da equipe.'); return; }
+  await carregarFiltrosHistoricoDocs();
 
   const corretorId = $('#historicoDocsFiltroCorretor').value;
   const modeloId = $('#historicoDocsFiltroModelo').value;
@@ -8558,6 +8560,7 @@ document.addEventListener('click', async (e) => {
   if (!registro) { toast('Documento não encontrado — atualize a página e tente de novo.', true); return; }
   const modelo = MODELOS_DOC.find((m) => m.id === registro.modelo_id);
   if (!modelo) { toast('O modelo deste documento não existe mais no sistema.', true); return; }
+  if (modelo.somenteGestao && !podeVerFinanceiro) { toast('Somente gerente e administrador podem editar este documento.', true); return; }
   if (!pessoasCache.length) await loadPessoas();
   if (!imoveisCache.length) await loadImoveis();
   openModal(documentoDocForm(modelo, true), { wide: true });
