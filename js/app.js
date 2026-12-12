@@ -27,7 +27,9 @@ function openModal(html, opts = {}) {
   $('#modalOverlay').classList.add('open');
   modalPersistente = opts.persistente !== false; // por padrão, toda aba só fecha pelo X — evita perder o que já foi preenchido
 }
+let modalFechamentos = 0; // conta cada fechamento — aberturas assíncronas pendentes usam isso pra não reabrir o que o usuário já fechou
 function closeModal() {
+  modalFechamentos += 1;
   $('#modalOverlay').classList.remove('open');
   $('#modalBody').innerHTML = '';
   $('#modalContent').classList.remove('modal-wide');
@@ -1682,13 +1684,27 @@ async function carregarInteracoesLead(leadId) {
   `).join('');
 }
 
+let leadViewEmAndamento = null;
 document.addEventListener('click', async (e) => {
   if (e.target.dataset.action === 'lead-view') {
-    // Abrir o histórico já conta como "acesso": some pra cabeçalho da lista/coluna.
+    // Evita a ficha "reabrir sozinha": a abertura espera o servidor responder, então um
+    // clique duplicado (ou um fechamento pelo X durante a espera) deixava uma abertura
+    // pendente que reabria o modal depois que o usuário já tinha fechado.
+    const leadIdVer = e.target.dataset.id;
+    if (leadViewEmAndamento === leadIdVer) return;
+    leadViewEmAndamento = leadIdVer;
+    const fechamentosAntes = modalFechamentos;
     const agoraVer = new Date().toISOString();
-    const { data: l } = await supabase.from('leads').update({ atualizado_em: agoraVer }).eq('id', e.target.dataset.id).select('*').single();
+    let l;
+    try {
+      ({ data: l } = await supabase.from('leads').update({ atualizado_em: agoraVer }).eq('id', leadIdVer).select('*').single());
+    } finally {
+      leadViewEmAndamento = null;
+    }
     if (!l) return;
+    // Abrir o histórico já conta como "acesso": some pra cabeçalho da lista/coluna.
     aplicarAtualizacaoLeadLocal(l.id, { atualizado_em: agoraVer });
+    if (modalFechamentos !== fechamentosAntes) return; // usuário fechou um modal enquanto carregava — não abre
     openModal(`
       <h2>${nomeLeadEditavelHtml(l)}</h2>
       <p><strong>Telefone:</strong> ${l.telefone}</p>
