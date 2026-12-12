@@ -1013,7 +1013,7 @@ const LEAD_STATUS_LABELS = {
   perdido_definitivo: 'Perdido (definitivo)',
 };
 
-const ORIGENS_LEAD = ['site', 'whatsapp', 'instagram', 'facebook', 'indicacao', 'portal_imoveis', 'placas', 'google', 'ligacao', 'presencial', 'outro'];
+const ORIGENS_LEAD = ['site', 'whatsapp', 'instagram', 'facebook', 'meta_ads', 'indicacao', 'portal_imoveis', 'placas', 'google', 'ligacao', 'presencial', 'outro'];
 // Como cada origem aparece na tela (Leads, Funil, Dashboard). Sem entrada aqui, mostra
 // o valor cru salvo no banco. 'olx_zap' é gravado automaticamente pelo webhook do Grupo
 // OLX (ZAP Imóveis, Viva Real, OLX) — não aparece pro corretor escolher na mão.
@@ -1021,6 +1021,7 @@ const ORIGEM_LABELS = {
   portal_imoveis: 'Portal de Imóveis',
   imovelweb: 'Imovelweb',
   olx_zap: 'OLX ZAP',
+  meta_ads: 'Meta Ads',
   oferta_ativa: 'Oferta Ativa',
   ligacao: 'Ligação',
   indicacao: 'Indicação',
@@ -1428,7 +1429,7 @@ async function leadForm(l = {}) {
       <div class="form-row"><label>Telefone</label><input required id="l-telefone" value="${l.telefone || ''}"></div>
       <div class="form-row"><label>E-mail</label><input type="email" id="l-email" value="${l.email || ''}"></div>
       <div class="form-row"><label>Origem</label>
-        <select id="l-origem">${ORIGENS_LEAD.map((o) => `<option value="${o}">${o.replace(/_/g, ' ')}</option>`).join('')}</select>
+        <select id="l-origem">${ORIGENS_LEAD.map((o) => `<option value="${o}">${origemLabel(o)}</option>`).join('')}</select>
       </div>
       <div class="form-row"><label>Interesse</label>
         <select id="l-interesse">
