@@ -582,6 +582,7 @@ const REGRAS = {
 // Os valores numéricos (renda mínima, sinal fixo) vêm do cadastro do imóvel — não são duplicados aqui.
 const REGRAS_EMPREENDIMENTO = [
   { id:'mendoza', test:(t)=> t.includes('mendoza'),
+    atoMinimo:true,                 // valor_ato_fixo é o MÍNIMO; o cliente pode oferecer mais (ex.: R$ 7.500 na simulação Pride de 02/12/2026)
     fluxoMeses:60,                  // simulação Pride 02/12/2026: saldo parcelado em 60 meses (36 na obra + 24 pós-obra), sem juros
     nota:'saldo da entrada parcelado em até 60 meses (36 na obra + 24 pós-obra), conforme simulação Pride de 02/12/2026',
     rendaAprovadaAbaixoPiso:2530.27 // simulação aprovada pela Pride abaixo do piso cadastrado
@@ -659,7 +660,7 @@ function atualizarRodape(){
   const especiais = IMOVEIS.filter(im=>im.rendaMinimaAprovacao != null).map(im=>{
     const reg = regraEmpreendimento(im);
     const partes = [`renda a partir de ${fmtR$(im.rendaMinimaAprovacao)}`];
-    if (im.valorAtoFixo != null) partes.push(`sinal fixo de ${fmtR$(im.valorAtoFixo)}`);
+    if (im.valorAtoFixo != null) partes.push(`sinal ${reg && reg.atoMinimo ? 'mínimo' : 'fixo'} de ${fmtR$(im.valorAtoFixo)}`);
     if (reg && reg.semFluxoObra) partes.push('sem fluxo de obra (o cliente paga o sinal e depois o financiamento)');
     if (reg && reg.nota) partes.push(reg.nota);
     return `<b>${im.empreendimento.split(' — ')[0]}</b>: ${partes.join(', ')}`;
@@ -750,7 +751,8 @@ function analisar(im, cli){
       sinalFixo = valorAtoFixo != null;
       sinalExigido = sinalFixo ? valorAtoFixo : 0;
       // sinal fixo é sempre o valor cadastrado (não varia com a renda); sem fixo, usa o sinal oferecido
-      sinal = sinalFixo ? valorAtoFixo : Math.min(entradaLiquida, cli.sinalAto||0);
+      if (sinalFixo && regraEmp && regraEmp.atoMinimo) sinal = Math.max(valorAtoFixo, cli.sinalAto||0);
+      else sinal = sinalFixo ? valorAtoFixo : Math.min(entradaLiquida, cli.sinalAto||0);
       usadoNoSinal = Math.max(0, Math.min(dinheiro, sinal - (cli.sinalAto||0)));
     }
     const recursosParaEntrada = recursosTotal - usadoNoSinal;
@@ -841,7 +843,7 @@ function analisar(im, cli){
     rendaOk, rendaQuase, entradaOk, parcelaOk, sinalFalta, sinalDisponivel,
     recursos: { dinheiro, fgts, veiculo, total: recursosTotal, usadoNoSinal: est.usadoNoSinal, aplicadoNaEntrada: est.aplicadoNaEntrada, excedente: est.excedente },
     modalidade, assoc: est.assoc, regraEspecial, rendaMinimaAprovacao, aceitaRendaInformal, exigeDocumentacaoLimpa,
-    formaRendaOk, docOk, valorAtoFixo, semFluxoObra, cohaparAviso, origemRendaMinima, encaixe };
+    formaRendaOk, docOk, valorAtoFixo, atoMinimo: !!(regraEmp && regraEmp.atoMinimo), semFluxoObra, cohaparAviso, origemRendaMinima, encaixe };
 }
 
 function passaFiltrosDuros(im, cli){
@@ -940,8 +942,8 @@ function reasonsHtml(r, cli){
     let txt;
     if (exigido > 0){
       txt = r.entradaOk
-        ? `<b>Sinal de ato OK</b> <span class="txt">— exigido ${fmtR$(exigido)}, oferecido ${fmtR$(oferecido)}${a.sinalFixo?' (valor fixo do empreendimento)':''}</span>`
-        : `<b>Falta ${fmtR$(r.sinalFalta)} para o sinal de ato</b> <span class="txt">— necessário ${fmtR$(exigido)}, oferecido ${fmtR$(oferecido)}${a.sinalFixo?' (valor fixo do empreendimento)':''}</span>`;
+        ? `<b>Sinal de ato OK</b> <span class="txt">— exigido ${fmtR$(exigido)}, oferecido ${fmtR$(oferecido)}${a.sinalFixo?` (${r.atoMinimo ? 'mínimo' : 'valor fixo'} do empreendimento)`:''}</span>`
+        : `<b>Falta ${fmtR$(r.sinalFalta)} para o sinal de ato</b> <span class="txt">— necessário ${fmtR$(exigido)}, oferecido ${fmtR$(oferecido)}${a.sinalFixo?` (${r.atoMinimo ? 'mínimo' : 'valor fixo'} do empreendimento)`:''}</span>`;
     } else {
       txt = `<b>Sinal de ato</b> <span class="txt">— ${a.sinal>0 ? `${fmtR$(a.sinal)} oferecido pelo cliente` : 'nenhum sinal oferecido'} (sem sinal mínimo cadastrado neste empreendimento)</span>`;
     }
@@ -985,7 +987,7 @@ function reasonsHtml(r, cli){
   if (r.cohaparAviso) warnItems.push(`<b>Subsídio Cohapar:</b> ${r.cohaparAviso}`);
   if (r.regraEspecial){
     const partes = [`renda a partir de ${fmtR$(r.rendaMinimaAprovacao)}`];
-    if (r.valorAtoFixo != null) partes.push(`sinal fixo de ${fmtR$(r.valorAtoFixo)}`);
+    if (r.valorAtoFixo != null) partes.push(`sinal ${r.atoMinimo?'mínimo':'fixo'} de ${fmtR$(r.valorAtoFixo)}`);
     if (r.semFluxoObra) partes.push('sem fluxo de obra — o cliente paga o sinal e depois o financiamento');
     const regE = regraEmpreendimento({empreendimento:r.empreendimento});
     if (regE && regE.nota) partes.push(regE.nota);
