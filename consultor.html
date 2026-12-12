@@ -582,7 +582,8 @@ const REGRAS = {
 // Os valores numéricos (renda mínima, sinal fixo) vêm do cadastro do imóvel — não são duplicados aqui.
 const REGRAS_EMPREENDIMENTO = [
   { id:'mendoza', test:(t)=> t.includes('mendoza'),
-    semFluxoObra:true,              // cliente paga o sinal e depois o financiamento
+    fluxoMeses:60,                  // simulação Pride 02/12/2026: saldo parcelado em 60 meses (36 na obra + 24 pós-obra), sem juros
+    nota:'saldo da entrada parcelado em até 60 meses (36 na obra + 24 pós-obra), conforme simulação Pride de 02/12/2026',
     rendaAprovadaAbaixoPiso:2530.27 // simulação aprovada pela Pride abaixo do piso cadastrado
   },
 ];
@@ -660,6 +661,7 @@ function atualizarRodape(){
     const partes = [`renda a partir de ${fmtR$(im.rendaMinimaAprovacao)}`];
     if (im.valorAtoFixo != null) partes.push(`sinal fixo de ${fmtR$(im.valorAtoFixo)}`);
     if (reg && reg.semFluxoObra) partes.push('sem fluxo de obra (o cliente paga o sinal e depois o financiamento)');
+    if (reg && reg.nota) partes.push(reg.nota);
     return `<b>${im.empreendimento.split(' — ')[0]}</b>: ${partes.join(', ')}`;
   });
   const tetoSbpe = R.sbpe.rendaTeto != null ? ` Teto de renda do SBPE: ${fmtR$(R.sbpe.rendaTeto)}/mês.` : '';
@@ -761,7 +763,7 @@ function analisar(im, cli){
       const valorBalao = ASSUMP.baloePctRenda * renda;
       const totalBaloes = Math.min(restanteAposRecursos, valorBalao * (cli.numBaloes||0));
       const restanteAposBaloes = Math.max(0, restanteAposRecursos - totalBaloes);
-      const mesesFluxo = semFluxoObra ? 0 : (fluxoObrasPadrao || ASSUMP.fluxoObrasPadrao);
+      const mesesFluxo = semFluxoObra ? 0 : ((regraEmp && regraEmp.fluxoMeses) || fluxoObrasPadrao || ASSUMP.fluxoObrasPadrao);
       const parcelaFluxoObras = semFluxoObra ? 0 : restanteAposBaloes / mesesFluxo;
       assoc = { sinal, sinalFixo, sinalExigido, valorBalao, numBaloes: cli.numBaloes||0, totalBaloes,
                 restanteAposBaloes, mesesFluxo, parcelaFluxoObras, semFluxoObra,
@@ -985,6 +987,8 @@ function reasonsHtml(r, cli){
     const partes = [`renda a partir de ${fmtR$(r.rendaMinimaAprovacao)}`];
     if (r.valorAtoFixo != null) partes.push(`sinal fixo de ${fmtR$(r.valorAtoFixo)}`);
     if (r.semFluxoObra) partes.push('sem fluxo de obra — o cliente paga o sinal e depois o financiamento');
+    const regE = regraEmpreendimento({empreendimento:r.empreendimento});
+    if (regE && regE.nota) partes.push(regE.nota);
     warnItems.push(`<b>Regra específica deste empreendimento:</b> ${partes.join(', ')}.`);
   }
   if (r.semFluxoObra && r.assoc.saldoSemCobertura > 0){
