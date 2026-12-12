@@ -582,9 +582,10 @@ const REGRAS = {
 // Os valores numéricos (renda mínima, sinal fixo) vêm do cadastro do imóvel — não são duplicados aqui.
 const REGRAS_EMPREENDIMENTO = [
   { id:'mendoza', test:(t)=> t.includes('mendoza'),
+    balaoPctRendaMinima:0.80,       // balão = 80% da renda mínima do financiamento (confirmado por Gregório, simulação Pride 02/12/2026)
     atoMinimo:true,                 // valor_ato_fixo é o MÍNIMO; o cliente pode oferecer mais (ex.: R$ 7.500 na simulação Pride de 02/12/2026)
     fluxoMeses:60,                  // simulação Pride 02/12/2026: saldo parcelado em 60 meses (36 na obra + 24 pós-obra), sem juros
-    nota:'saldo da entrada parcelado em até 60 meses (36 na obra + 24 pós-obra), conforme simulação Pride de 02/12/2026',
+    nota:'saldo da entrada parcelado em até 60 meses (36 na obra + 24 pós-obra), conforme simulação Pride de 02/12/2026; cada balão = 80% da renda mínima do financiamento',
     rendaAprovadaAbaixoPiso:2530.27 // simulação aprovada pela Pride abaixo do piso cadastrado
   },
 ];
@@ -743,6 +744,7 @@ function analisar(im, cli){
   const dinheiro = cli.entradaDinheiro || 0, fgts = cli.fgts || 0, veiculo = cli.veiculo || 0;
   const recursosTotal = dinheiro + fgts + veiculo;
 
+  let rendaMinBase = 0; // renda mínima do financiamento (parcela ÷ 30%), usada no balão do Mendoza
   // Estrutura de pagamento da entrada, dado um valor de subsídio Cohapar (permite simular "com/sem" Cohapar)
   function estrutura(subsCoh){
     const entradaLiquida = Math.max(0, entradaIdeal - subsCoh - subsidioCaixa);
@@ -762,7 +764,7 @@ function analisar(im, cli){
     const restanteAposRecursos = restanteAposSinal - aplicadoNaEntrada;
     let assoc = null;
     if (associativo){
-      const valorBalao = ASSUMP.baloePctRenda * renda;
+      const valorBalao = (regraEmp && regraEmp.balaoPctRendaMinima) ? regraEmp.balaoPctRendaMinima * rendaMinBase : ASSUMP.baloePctRenda * renda;
       const totalBaloes = Math.min(restanteAposRecursos, valorBalao * (cli.numBaloes||0));
       const restanteAposBaloes = Math.max(0, restanteAposRecursos - totalBaloes);
       const mesesFluxo = semFluxoObra ? 0 : ((regraEmp && regraEmp.fluxoMeses) || fluxoObrasPadrao || ASSUMP.fluxoObrasPadrao);
@@ -774,10 +776,12 @@ function analisar(im, cli){
     return { entradaLiquida, sinal, sinalExigido, sinalFixo, usadoNoSinal, aplicadoNaEntrada, excedente, assoc };
   }
 
-  const est = estrutura(subsidioCohapar);
-  const financiadoEfetivo = Math.max(0, financiado - est.excedente);
+  const est0 = estrutura(subsidioCohapar); // 1ª passada: só para o excedente que abate o financiado
+  const financiadoEfetivo = Math.max(0, financiado - est0.excedente);
   const parcela = pmtPrice(financiadoEfetivo, taxa, prazo);
   const rendaMinimaCalculada = parcela/ASSUMP.comprometimento;
+  rendaMinBase = rendaMinimaCalculada;
+  const est = estrutura(subsidioCohapar);
   const rendaMinima = regraEspecial ? rendaMinimaAprovacao : rendaMinimaCalculada;
 
   const formaRendaOk = aceitaRendaInformal !== false || formaRendaFormal(cli.tipoRenda);
