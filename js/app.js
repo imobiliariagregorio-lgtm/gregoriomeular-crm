@@ -10203,7 +10203,12 @@ async function coletarDadosDocumentoDoc(modelo) {
     imobiliaria_estado: cs.estado || 'PR',
     imobiliaria_endereco: cs.endereco || '',
     imobiliaria_endereco_completo: [cs.endereco, [cs.cidade || 'Fazenda Rio Grande', cs.estado || 'PR'].filter(Boolean).join('/')].filter(Boolean).join(' — '),
-    imobiliaria_telefone: cs.whatsapp_telefone || cs.telefone_fixo || '',
+    // Contato único em todos os documentos: WhatsApp do escritório (não usa telefone pessoal do corretor)
+    imobiliaria_telefone: CONTATO_UNICO_DOCUMENTOS,
+    imobiliaria_whatsapp: CONTATO_UNICO_DOCUMENTOS,
+    corretor_telefone: CONTATO_UNICO_DOCUMENTOS,
+    corretor_whatsapp: CONTATO_UNICO_DOCUMENTOS,
+    corretor_whatsApp: CONTATO_UNICO_DOCUMENTOS,
     imobiliaria_email: cs.email || '',
     // Se o modelo tem o campo corretor_nome (ex.: recibo de comissão), vale o que está no formulário, não o usuário logado.
     corretor_nome: dados.corretor_nome || currentUsuario?.nome || '',
@@ -10214,6 +10219,7 @@ async function coletarDadosDocumentoDoc(modelo) {
   return dados;
 }
 
+const CONTATO_UNICO_DOCUMENTOS = '(41) 99547-6193';
 const MODELOS_DOC_STORAGE_PASTA = 'modelos-documentos';
 
 async function obterTextoPersonalizadoModelo(modelo) {
