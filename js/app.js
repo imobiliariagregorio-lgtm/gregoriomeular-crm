@@ -1255,10 +1255,10 @@ function renderLeadsTable() {
         </select>
       </td>
       <td>
-        <select class="corretor-select" data-id="${l.id}" data-action="lead-corretor">
+        ${podeVerFinanceiro ? `<select class="corretor-select" data-id="${l.id}" data-action="lead-corretor">
           <option value="">— Sem corretor —</option>
           ${leadsCorretoresCache.map((c) => `<option value="${c.id}" ${c.id === l.corretor_id ? 'selected' : ''}>${c.nome}</option>`).join('')}
-        </select>
+        </select>` : `<span title="Só Administração e Gerência podem trocar o corretor do lead">${l.usuarios?.nome || '— Sem corretor —'}</span>`}
       </td>
       <td>
         <button class="btn btn-ghost btn-sm" data-action="lead-view" data-id="${l.id}">Ver</button>
@@ -1557,6 +1557,7 @@ document.addEventListener('change', async (e) => {
     loadDashboard();
   }
   if (e.target.dataset.action === 'lead-corretor') {
+    if (!podeVerFinanceiro) { toast('Só Administração e Gerência podem trocar o corretor do lead.', true); loadLeads(); return; }
     const agora = new Date().toISOString();
     const payload = { corretor_id: e.target.value || null, atualizado_em: agora };
     const { error } = await supabase.from('leads').update(payload).eq('id', e.target.dataset.id);
