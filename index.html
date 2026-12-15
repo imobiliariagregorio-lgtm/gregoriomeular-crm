@@ -261,11 +261,16 @@
     <!-- ===== CONVERSAS WHATSAPP (somente leitura) ===== -->
     <section class="view" id="view-conversas" hidden>
       <div class="view-head">
-        <div><h1>Conversas WhatsApp</h1><p>Atendimento automático e mensagens dos clientes</p></div>
+        <div><h1>Conversas WhatsApp</h1><p>Atendimento automático e mensagens dos clientes. Responda daqui pelo WhatsApp.</p></div>
         <button class="btn" id="conversasAtualizar">Atualizar</button>
       </div>
+      <div id="conversasPainel" class="conversas-painel"></div>
       <div class="filters-bar">
         <input type="search" id="conversasBusca" placeholder="Buscar por nome ou telefone...">
+        <select id="conversasFiltro">
+          <option value="">Todas as conversas</option>
+          <option value="aguardando">Aguardando resposta</option>
+        </select>
       </div>
       <div class="conversas-grid">
         <div class="conversas-lista" id="conversasLista"><p class="table-empty">Carregando...</p></div>
