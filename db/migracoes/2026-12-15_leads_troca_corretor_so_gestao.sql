@@ -1,5 +1,6 @@
 -- Regra do Gregório (15/12/2026): só Administração (admin) e Gerência (gerente)
 -- podem alterar o corretor responsável (leads.corretor_id) de um lead.
+-- (SECURITY INVOKER de propósito: em DEFINER o current_user vira o dono e nada bloqueia.)
 -- Bloqueia apenas UPDATE feito direto pelo app (role 'authenticated').
 -- NÃO bloqueia: INSERT (lead novo), service_role (bot WhatsApp / edge functions),
 -- pg_cron / funções SECURITY DEFINER (roleta, reatribuir_leads_sem_interacao,
@@ -7,7 +8,7 @@
 -- Rollback: drop trigger trg_leads_corretor_so_gestao on public.leads;
 --           drop function public.leads_corretor_so_gestao();
 create or replace function public.leads_corretor_so_gestao()
-returns trigger language plpgsql security definer set search_path = public as $$
+returns trigger language plpgsql security invoker set search_path = public as $$
 begin
   if new.corretor_id is distinct from old.corretor_id
      and current_user = 'authenticated'
