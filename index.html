@@ -69,6 +69,7 @@
         <button class="topnav-trigger" data-group-trigger="vendas">🎯 Vendas <span class="caret">▾</span></button>
         <div class="topnav-dropdown" data-group-panel="vendas">
           <button class="nav-item" data-view="leads">🎯 Leads</button>
+          <button class="nav-item" data-view="conversas">💬 Conversas WhatsApp</button>
           <button class="nav-item" data-view="oferta_ativa">📇 Oferta Ativa</button>
           <button class="nav-item" data-view="funil">🗂️ Funil de Vendas</button>
           <button class="nav-item" data-view="captacao">🏗️ Funil de Captação</button>
@@ -254,6 +255,21 @@
           <thead><tr><th>Nome</th><th>Telefone</th><th>Origem</th><th>Interesse</th><th>Últ. interação</th><th>Status</th><th>Corretor</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
+      </div>
+    </section>
+
+    <!-- ===== CONVERSAS WHATSAPP (somente leitura) ===== -->
+    <section class="view" id="view-conversas" hidden>
+      <div class="view-head">
+        <div><h1>Conversas WhatsApp</h1><p>Atendimento automático e mensagens dos clientes</p></div>
+        <button class="btn" id="conversasAtualizar">Atualizar</button>
+      </div>
+      <div class="filters-bar">
+        <input type="search" id="conversasBusca" placeholder="Buscar por nome ou telefone...">
+      </div>
+      <div class="conversas-grid">
+        <div class="conversas-lista" id="conversasLista"><p class="table-empty">Carregando...</p></div>
+        <div class="conversas-chat" id="conversasChat"><p class="table-empty">Selecione uma conversa.</p></div>
       </div>
     </section>
 
@@ -1430,5 +1446,6 @@
 <script src="js/app.js"></script>
 <script src="js/funil-consorcio.js"></script>
 <script src="js/comissoes.js"></script>
+<script src="js/conversas.js"></script>
 </body>
 </html>

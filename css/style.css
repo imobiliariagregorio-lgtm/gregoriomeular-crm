@@ -907,3 +907,20 @@ html[data-theme="claro"] .bot-toggle{ color:#FFFFFF; }
 .regras-comissao table{min-width:0;table-layout:fixed;}
 .regras-comissao th,.regras-comissao td{white-space:normal;overflow-wrap:break-word;}
 .regras-comissao th:last-child,.regras-comissao td:last-child{width:30%;}
+
+/* ---- Conversas WhatsApp ---- */
+.conversas-grid{display:grid;grid-template-columns:320px 1fr;gap:14px;min-height:60vh;}
+.conversas-lista{background:var(--navy-800);border-radius:10px;overflow-y:auto;max-height:72vh;}
+.conversa-item{padding:10px 12px;border-bottom:1px solid var(--navy-700);cursor:pointer;}
+.conversa-item:hover,.conversa-item.ativa{background:var(--navy-700);}
+.conversa-item strong{display:block;font-size:.9rem;}
+.conversa-item small{display:block;color:var(--gray-text);font-size:.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.conversa-tag{display:inline-block;font-size:.65rem;padding:1px 6px;border-radius:8px;background:var(--navy-600);margin-left:6px;}
+.conversas-chat{background:var(--navy-800);border-radius:10px;padding:12px;overflow-y:auto;max-height:72vh;}
+.conversa-topo{margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--navy-700);}
+.bolha{max-width:78%;padding:8px 12px;border-radius:12px;margin:6px 0;font-size:.88rem;white-space:pre-wrap;word-break:break-word;}
+.bolha small{display:block;font-size:.65rem;color:var(--gray-text);margin-top:3px;}
+.bolha.recebida{background:var(--navy-700);margin-right:auto;}
+.bolha.enviada{background:var(--navy-600);margin-left:auto;}
+.bolha.enviada.auto{border-left:3px solid var(--orange);}
+@media(max-width:800px){.conversas-grid{grid-template-columns:1fr;}}
