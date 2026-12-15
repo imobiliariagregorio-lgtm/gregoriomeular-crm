@@ -2912,7 +2912,7 @@ const PUBLICADOR_IMOVELWEB = {
   codigoImobiliaria: 'PENDENTE_PRODUCAO', // Imovelweb atribui isso só quando a integração for liberada em produção — Rosana vai passar
   emailContato: 'imobiliariagregorio@gmail.com',
   nomeContato: 'Gregório | Meu Lar Imobiliária',
-  telefoneContato: '(41) 99547-6193',
+  telefoneContato: '(41) 99788-3718',
 };
 
 // Comodidades (características booleanas do catálogo Imovelweb, IDs confirmados via
@@ -10257,7 +10257,7 @@ async function coletarDadosDocumentoDoc(modelo) {
   return dados;
 }
 
-const CONTATO_UNICO_DOCUMENTOS = '(41) 99547-6193';
+const CONTATO_UNICO_DOCUMENTOS = '(41) 99788-3718';
 const MODELOS_DOC_STORAGE_PASTA = 'modelos-documentos';
 
 async function obterTextoPersonalizadoModelo(modelo) {
