@@ -1,11 +1,33 @@
 // =====================================================================
 // CONVERSAS WHATSAPP — painel de atendimento + resposta pelo CRM
-// Lê a tabela "interacoes" (canal whatsapp). Cada corretor vê só as dos seus leads; a gestão vê
-// todas (regra do banco, RLS). Enviar, assumir e devolver à IA passam pela função crm-whatsapp,
+// Lê a tabela "interacoes" (canal whatsapp). Cada corretor vê só as dos seus leads; a gestão (admin/gerente) vê
+// todas e pode filtrar por corretor (regra do banco, RLS: policy conversas_whatsapp_so_do_corretor). Enviar, assumir e devolver à IA passam pela função crm-whatsapp,
 // que confere de novo se o usuário enxerga o lead.
 // =====================================================================
 let conversasDados = [];   // [{lead, msgs:[...]}] mais recentes primeiro
 let conversaAtivaId = null;
+let conversasUsuariosCarregados = false;
+
+function conversasFiltradas() {
+  const sel = $('#conversasCorretor');
+  const f = sel && !sel.hidden ? sel.value : '';
+  if (!f) return conversasDados;
+  if (f === 'sem') return conversasDados.filter((c) => !c.lead.corretor_id);
+  return conversasDados.filter((c) => c.lead.corretor_id === f);
+}
+
+async function prepararSeletorCorretor() {
+  const sel = $('#conversasCorretor');
+  if (!sel) return;
+  const gestao = !!podeVerFinanceiro; // admin ou gerente
+  sel.hidden = !gestao;
+  if (!gestao || conversasUsuariosCarregados) return;
+  const { data } = await supabase.from('usuarios').select('id, nome, nome_exibicao').eq('ativo', true).order('nome');
+  sel.innerHTML = '<option value="">Todos os corretores</option>'
+    + (data || []).map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.nome_exibicao || u.nome)}</option>`).join('')
+    + '<option value="sem">Sem corretor</option>';
+  conversasUsuariosCarregados = true;
+}
 
 function minutosDesde(iso) { return Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); }
 function textoTempo(min) {
@@ -17,6 +39,7 @@ function textoTempo(min) {
 async function loadConversas() {
   const lista = $('#conversasLista');
   lista.innerHTML = '<p class="table-empty">Carregando...</p>';
+  await prepararSeletorCorretor();
   const { data: msgs, error } = await supabase
     .from('interacoes')
     .select('id, lead_id, direcao, mensagem, automatica, criado_em')
@@ -47,11 +70,12 @@ async function loadConversas() {
 }
 
 async function renderConversasPainel() {
-  const aguardando = conversasDados.filter((c) => c.msgs[c.msgs.length - 1].direcao === 'recebida');
+  const dados = conversasFiltradas();
+  const aguardando = dados.filter((c) => c.msgs[c.msgs.length - 1].direcao === 'recebida');
   const maisAntiga = aguardando.length ? Math.max(...aguardando.map((c) => minutosDesde(c.msgs[c.msgs.length - 1].criado_em))) : 0;
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-  const hojeN = conversasDados.filter((c) => c.msgs.some((m) => m.direcao === 'recebida' && new Date(m.criado_em) >= hoje)).length;
-  const semCorretor = conversasDados.filter((c) => !c.lead.corretor_id).length;
+  const hojeN = dados.filter((c) => c.msgs.some((m) => m.direcao === 'recebida' && new Date(m.criado_em) >= hoje)).length;
+  const semCorretor = dados.filter((c) => !c.lead.corretor_id).length;
   $('#conversasPainel').innerHTML = `
     <div class="cartao"><strong>${aguardando.length}</strong><span>aguardando resposta</span></div>
     <div class="cartao"><strong>${aguardando.length ? textoTempo(maisAntiga) : '—'}</strong><span>cliente esperando há mais tempo</span></div>
@@ -63,7 +87,7 @@ function renderConversasLista() {
   const lista = $('#conversasLista');
   const termo = ($('#conversasBusca').value || '').toLowerCase().trim();
   const so = $('#conversasFiltro').value;
-  const itens = conversasDados.filter((c) => {
+  const itens = conversasFiltradas().filter((c) => {
     if (so === 'aguardando' && c.msgs[c.msgs.length - 1].direcao !== 'recebida') return false;
     return !termo || `${c.lead.nome || ''} ${c.lead.telefone || ''}`.toLowerCase().includes(termo);
   });
@@ -139,4 +163,5 @@ document.addEventListener('click', (e) => {
 });
 $('#conversasBusca')?.addEventListener('input', renderConversasLista);
 $('#conversasFiltro')?.addEventListener('change', renderConversasLista);
+$('#conversasCorretor')?.addEventListener('change', () => { renderConversasPainel(); renderConversasLista(); });
 $('#conversasAtualizar')?.addEventListener('click', loadConversas);
