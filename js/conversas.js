@@ -55,13 +55,21 @@ async function loadConversas() {
   const lista = $('#conversasLista');
   lista.innerHTML = '<p class="table-empty">Carregando...</p>';
   await prepararSeletorCorretor();
-  const { data: msgs, error } = await supabase
-    .from('interacoes')
-    .select('id, lead_id, direcao, mensagem, automatica, criado_em')
-    .eq('canal', 'whatsapp')
-    .order('criado_em', { ascending: false })
-    .limit(1500);
-  if (error) { lista.innerHTML = '<p class="table-empty">Erro ao carregar conversas.</p>'; return; }
+  // Busca em páginas de 1000 (o limite do Supabase) até acabar, para nenhuma conversa ficar de fora.
+  const msgs = [];
+  for (let de = 0; de < 30000; de += 1000) {
+    const { data, error } = await supabase
+      .from('interacoes')
+      .select('id, lead_id, direcao, mensagem, automatica, criado_em')
+      .eq('canal', 'whatsapp')
+      .not('lead_id', 'is', null)
+      .order('criado_em', { ascending: false })
+      .order('id', { ascending: false })
+      .range(de, de + 999);
+    if (error) { lista.innerHTML = '<p class="table-empty">Erro ao carregar conversas.</p>'; return; }
+    msgs.push(...data);
+    if (data.length < 1000) break;
+  }
 
   const porLead = new Map();
   (msgs || []).forEach((m) => {
