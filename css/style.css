@@ -928,6 +928,9 @@ html[data-theme="claro"] .bot-toggle{ color:#FFFFFF; }
 .conversas-painel{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:12px;}
 .conversas-painel .cartao{background:var(--navy-800);border-radius:10px;padding:10px 14px;}
 .conversas-painel .cartao strong{display:block;font-size:1.5rem;color:var(--orange);}
+.conversas-painel .cartao-clicavel{cursor:pointer;border:2px solid transparent;}
+.conversas-painel .cartao-clicavel:hover{border-color:var(--navy-700,#1c3a63);}
+.conversas-painel .cartao-clicavel.ativo{border-color:var(--orange);}
 .conversas-painel .cartao b{display:block;font-size:.85rem;color:#fff;margin-top:2px;}
 .conversas-contagem{font-size:.8rem;font-weight:600;color:var(--gray-text);margin:0 2px 6px;}
 .conversas-painel .cartao span{font-size:.75rem;color:var(--gray-text);}

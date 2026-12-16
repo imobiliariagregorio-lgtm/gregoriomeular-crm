@@ -7,6 +7,21 @@
 let conversasDados = [];   // [{lead, msgs:[...]}] mais recentes primeiro
 let conversaAtivaId = null;
 let conversasUsuariosCarregados = false;
+let conversasCartaoAtivo = ''; // '', 'total', 'aguardando', 'espera', 'hoje', 'sem' — cartão clicado no topo
+
+function conversaAguardando(c) { return c.msgs[c.msgs.length - 1].direcao === 'recebida'; }
+function conversaFalouHoje(c) {
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  return c.msgs.some((m) => m.direcao === 'recebida' && new Date(m.criado_em) >= hoje);
+}
+function passaCartao(c) {
+  switch (conversasCartaoAtivo) {
+    case 'aguardando': case 'espera': return conversaAguardando(c);
+    case 'hoje': return conversaFalouHoje(c);
+    case 'sem': return !c.lead.corretor_id;
+    default: return true;
+  }
+}
 
 function conversasFiltradas() {
   const sel = $('#conversasCorretor');
@@ -40,13 +55,21 @@ async function loadConversas() {
   const lista = $('#conversasLista');
   lista.innerHTML = '<p class="table-empty">Carregando...</p>';
   await prepararSeletorCorretor();
-  const { data: msgs, error } = await supabase
-    .from('interacoes')
-    .select('id, lead_id, direcao, mensagem, automatica, criado_em')
-    .eq('canal', 'whatsapp')
-    .order('criado_em', { ascending: false })
-    .limit(1500);
-  if (error) { lista.innerHTML = '<p class="table-empty">Erro ao carregar conversas.</p>'; return; }
+  // Busca em páginas de 1000 (o limite do Supabase) até acabar, para nenhuma conversa ficar de fora.
+  const msgs = [];
+  for (let de = 0; de < 30000; de += 1000) {
+    const { data, error } = await supabase
+      .from('interacoes')
+      .select('id, lead_id, direcao, mensagem, automatica, criado_em')
+      .eq('canal', 'whatsapp')
+      .not('lead_id', 'is', null)
+      .order('criado_em', { ascending: false })
+      .order('id', { ascending: false })
+      .range(de, de + 999);
+    if (error) { lista.innerHTML = '<p class="table-empty">Erro ao carregar conversas.</p>'; return; }
+    msgs.push(...data);
+    if (data.length < 1000) break;
+  }
 
   const porLead = new Map();
   (msgs || []).forEach((m) => {
@@ -76,13 +99,25 @@ async function renderConversasPainel() {
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
   const hojeN = dados.filter((c) => c.msgs.some((m) => m.direcao === 'recebida' && new Date(m.criado_em) >= hoje)).length;
   const semCorretor = dados.filter((c) => !c.lead.corretor_id).length;
-  const cartao = (n, titulo, ajuda) => `<div class="cartao"><strong>${n}</strong><b>${titulo}</b><span>${ajuda}</span></div>`;
+  const cartao = (chave, n, titulo, ajuda) => `<div class="cartao cartao-clicavel${conversasCartaoAtivo === chave ? ' ativo' : ''}" data-cartao="${chave}" role="button" tabindex="0" title="Clique para ver a lista"><strong>${n}</strong><b>${titulo}</b><span>${ajuda}</span></div>`;
   $('#conversasPainel').innerHTML =
-    cartao(dados.length, 'Total de conversas', 'Clientes com conversa de WhatsApp (no filtro escolhido).')
-    + cartao(aguardando.length, 'Aguardando resposta', 'A última mensagem foi do cliente e ainda ninguém respondeu.')
-    + cartao(aguardando.length ? textoTempo(maisAntiga) : '—', 'Espera mais longa', 'Há quanto tempo o cliente que mais espera está sem resposta.')
-    + cartao(hojeN, 'Falaram hoje', 'Clientes que mandaram mensagem desde a meia-noite.')
-    + cartao(semCorretor, 'Sem corretor', 'Conversas de leads que ainda não têm corretor responsável.');
+    cartao('total', dados.length, 'Total de conversas', 'Clientes com conversa de WhatsApp (no filtro escolhido).')
+    + cartao('aguardando', aguardando.length, 'Aguardando resposta', 'A última mensagem foi do cliente e ainda ninguém respondeu.')
+    + cartao('espera', aguardando.length ? textoTempo(maisAntiga) : '—', 'Espera mais longa', 'Há quanto tempo o cliente que mais espera está sem resposta.')
+    + cartao('hoje', hojeN, 'Falaram hoje', 'Clientes que mandaram mensagem desde a meia-noite.')
+    + cartao('sem', semCorretor, 'Sem corretor', 'Conversas de leads que ainda não têm corretor responsável.');
+}
+
+function nomeCartao() {
+  const n = { aguardando: 'aguardando resposta', espera: 'quem espera há mais tempo primeiro', hoje: 'falaram hoje', sem: 'sem corretor' }[conversasCartaoAtivo];
+  return n ? ` — ${n} (clique no cartão de novo para limpar)` : '';
+}
+
+function alternarCartao(chave) {
+  conversasCartaoAtivo = (conversasCartaoAtivo === chave || chave === 'total') ? '' : chave;
+  renderConversasPainel();
+  renderConversasLista();
+  $('#conversasLista')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 function renderConversasLista() {
@@ -90,11 +125,13 @@ function renderConversasLista() {
   const termo = ($('#conversasBusca').value || '').toLowerCase().trim();
   const so = $('#conversasFiltro').value;
   const itens = conversasFiltradas().filter((c) => {
-    if (so === 'aguardando' && c.msgs[c.msgs.length - 1].direcao !== 'recebida') return false;
+    if (so === 'aguardando' && !conversaAguardando(c)) return false;
+    if (!passaCartao(c)) return false;
     return !termo || `${c.lead.nome || ''} ${c.lead.telefone || ''}`.toLowerCase().includes(termo);
   });
+  if (conversasCartaoAtivo === 'espera') itens.sort((a, b) => new Date(a.msgs[a.msgs.length - 1].criado_em) - new Date(b.msgs[b.msgs.length - 1].criado_em)); // quem espera há mais tempo primeiro
   const cont = $('#conversasContagem');
-  if (cont) cont.textContent = `${itens.length} ${itens.length === 1 ? 'conversa' : 'conversas'} na lista`;
+  if (cont) cont.textContent = `${itens.length} ${itens.length === 1 ? 'conversa' : 'conversas'} na lista${nomeCartao()}`;
   if (!itens.length) { lista.innerHTML = '<p class="table-empty">Nenhuma conversa encontrada.</p>'; return; }
   lista.innerHTML = itens.map((c) => {
     const ult = c.msgs[c.msgs.length - 1];
@@ -160,6 +197,8 @@ async function acaoConversa(acao) {
 }
 
 document.addEventListener('click', (e) => {
+  const cart = e.target.closest('[data-cartao]');
+  if (cart) alternarCartao(cart.dataset.cartao);
   const item = e.target.closest('[data-conversa]');
   if (item) abrirConversa(item.dataset.conversa);
   const acao = e.target.closest('[data-conv-acao]');
@@ -167,5 +206,9 @@ document.addEventListener('click', (e) => {
 });
 $('#conversasBusca')?.addEventListener('input', renderConversasLista);
 $('#conversasFiltro')?.addEventListener('change', renderConversasLista);
+document.addEventListener('keydown', (e) => {
+  const cart = e.target.closest?.('[data-cartao]');
+  if (cart && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); alternarCartao(cart.dataset.cartao); }
+});
 $('#conversasCorretor')?.addEventListener('change', () => { renderConversasPainel(); renderConversasLista(); });
 $('#conversasAtualizar')?.addEventListener('click', loadConversas);
