@@ -312,7 +312,7 @@ $('#forgotForm').addEventListener('submit', async (e) => {
 // =====================================================================
 // NAVEGAÇÃO ENTRE VIEWS
 // =====================================================================
-const VIEWS = ['dashboard', 'leads', 'oferta_ativa', 'funil', 'captacao', 'imoveis', 'pessoas', 'visitas', 'vistorias', 'contratos', 'gerador', 'historico_docs', 'financeiro', 'relatorios', 'auditoria', 'equipe', 'depoimentos', 'hero', 'momentos', 'site', 'tutorial', 'aprovacoes', 'treinamento', 'consorcios', 'comissoes'];
+const VIEWS = ['dashboard', 'leads', 'conversas', 'oferta_ativa', 'funil', 'captacao', 'imoveis', 'pessoas', 'visitas', 'vistorias', 'contratos', 'gerador', 'historico_docs', 'financeiro', 'relatorios', 'auditoria', 'equipe', 'depoimentos', 'hero', 'momentos', 'site', 'tutorial', 'aprovacoes', 'treinamento', 'consorcios', 'comissoes'];
 
 function navigateTo(view) {
   VIEWS.forEach((v) => { $(`#view-${v}`).hidden = v !== view; });
@@ -328,6 +328,7 @@ function navigateTo(view) {
 
   if (view === 'dashboard') loadDashboard();
   if (view === 'leads') { leadsNaoVistos = 0; atualizarBadgeLeads(); loadLeads(); }
+  if (view === 'conversas') loadConversas();
   if (view === 'oferta_ativa') loadOfertaAtiva();
   if (view === 'funil') loadFunil();
   if (view === 'consorcios') mostrarAbaConsorcio('planos');
@@ -1701,7 +1702,7 @@ async function carregarInteracoesLead(leadId) {
   wrap.innerHTML = data.map((i) => `
     <div class="interacao-item">
       <div class="interacao-meta"><strong>${i.canal}</strong> · ${i.direcao === 'enviada' ? 'enviada' : 'recebida'} · ${dateTime(i.criado_em)}${i.automatica ? ' · automática' : ''}</div>
-      <div class="interacao-texto">${i.mensagem}</div>
+      <div class="interacao-texto">${escapeHtml(i.mensagem)}</div>
     </div>
   `).join('');
 }
