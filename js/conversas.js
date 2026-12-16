@@ -101,7 +101,7 @@ function abrirConversa(leadId) {
         <button class="btn" data-conv-acao="assumir" title="Pausa a IA nesta conversa">Assumir (pausar IA)</button>
         <button class="btn" data-conv-acao="devolver_ia" title="A IA volta a responder este cliente">Devolver à IA</button>
       </div>
-      <small style="color:var(--gray-text);">Ao enviar, a IA pausa nesta conversa. Ela volta sozinha após 12 h sem atividade, ou quando você clicar em Devolver à IA.</small>
+      <small style="color:var(--gray-text);">Ao enviar, a IA pausa nesta conversa. Ela só volta a responder quando você clicar em Devolver à IA.</small>
     </div>`;
   const chat = $('#conversasChat');
   chat.scrollTop = chat.scrollHeight;
