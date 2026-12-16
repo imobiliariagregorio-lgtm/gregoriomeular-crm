@@ -76,11 +76,13 @@ async function renderConversasPainel() {
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
   const hojeN = dados.filter((c) => c.msgs.some((m) => m.direcao === 'recebida' && new Date(m.criado_em) >= hoje)).length;
   const semCorretor = dados.filter((c) => !c.lead.corretor_id).length;
-  $('#conversasPainel').innerHTML = `
-    <div class="cartao"><strong>${aguardando.length}</strong><span>aguardando resposta</span></div>
-    <div class="cartao"><strong>${aguardando.length ? textoTempo(maisAntiga) : '—'}</strong><span>cliente esperando há mais tempo</span></div>
-    <div class="cartao"><strong>${hojeN}</strong><span>conversas com mensagem hoje</span></div>
-    <div class="cartao"><strong>${semCorretor}</strong><span>conversas de lead sem corretor</span></div>`;
+  const cartao = (n, titulo, ajuda) => `<div class="cartao"><strong>${n}</strong><b>${titulo}</b><span>${ajuda}</span></div>`;
+  $('#conversasPainel').innerHTML =
+    cartao(dados.length, 'Total de conversas', 'Clientes com conversa de WhatsApp (no filtro escolhido).')
+    + cartao(aguardando.length, 'Aguardando resposta', 'A última mensagem foi do cliente e ainda ninguém respondeu.')
+    + cartao(aguardando.length ? textoTempo(maisAntiga) : '—', 'Espera mais longa', 'Há quanto tempo o cliente que mais espera está sem resposta.')
+    + cartao(hojeN, 'Falaram hoje', 'Clientes que mandaram mensagem desde a meia-noite.')
+    + cartao(semCorretor, 'Sem corretor', 'Conversas de leads que ainda não têm corretor responsável.');
 }
 
 function renderConversasLista() {
@@ -91,6 +93,8 @@ function renderConversasLista() {
     if (so === 'aguardando' && c.msgs[c.msgs.length - 1].direcao !== 'recebida') return false;
     return !termo || `${c.lead.nome || ''} ${c.lead.telefone || ''}`.toLowerCase().includes(termo);
   });
+  const cont = $('#conversasContagem');
+  if (cont) cont.textContent = `${itens.length} ${itens.length === 1 ? 'conversa' : 'conversas'} na lista`;
   if (!itens.length) { lista.innerHTML = '<p class="table-empty">Nenhuma conversa encontrada.</p>'; return; }
   lista.innerHTML = itens.map((c) => {
     const ult = c.msgs[c.msgs.length - 1];

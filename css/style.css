@@ -925,9 +925,11 @@ html[data-theme="claro"] .bot-toggle{ color:#FFFFFF; }
 .bolha.enviada.auto{border-left:3px solid var(--orange);}
 @media(max-width:800px){.conversas-grid{grid-template-columns:1fr;}}
 
-.conversas-painel{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;}
+.conversas-painel{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:12px;}
 .conversas-painel .cartao{background:var(--navy-800);border-radius:10px;padding:10px 14px;}
 .conversas-painel .cartao strong{display:block;font-size:1.5rem;color:var(--orange);}
+.conversas-painel .cartao b{display:block;font-size:.85rem;color:#fff;margin-top:2px;}
+.conversas-contagem{font-size:.8rem;font-weight:600;color:var(--gray-text);margin:0 2px 6px;}
 .conversas-painel .cartao span{font-size:.75rem;color:var(--gray-text);}
 .conversa-resposta{margin-top:12px;display:flex;flex-direction:column;gap:6px;}
 .conversa-resposta textarea{width:100%;min-height:70px;border-radius:8px;padding:8px;background:var(--navy-900);color:var(--white);border:1px solid var(--navy-600);resize:vertical;}
