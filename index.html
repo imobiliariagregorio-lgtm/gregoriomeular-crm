@@ -105,6 +105,7 @@
           <button class="nav-item nav-financeiro" data-view="relatorios" hidden>📈 Relatórios</button>
           <button class="nav-item nav-financeiro" data-view="historico_docs" hidden>🗂️ Histórico de Documentos</button>
           <button class="nav-item nav-financeiro" data-view="auditoria" hidden>🕵️ Auditoria</button>
+          <button class="nav-item nav-financeiro" data-view="grupos_posts" hidden>📣 Grupos e postagens</button>
           <button class="nav-item nav-financeiro" data-view="site" hidden>🌐 Conteúdo do Site</button>
         </div>
       </div>
@@ -770,6 +771,29 @@
           <tbody></tbody>
         </table>
       </div>
+    </section>
+
+    <!-- ===== GRUPOS E POSTAGENS (só visualização, gestão) ===== -->
+    <section class="view" id="view-grupos_posts" hidden>
+      <div class="view-head">
+        <div><h1>Grupos e postagens</h1><p>Grupos de parceiros lidos pelo bot e fila de postagens. Só visualização: aprovar e ativar continua pelo WhatsApp de gestão.</p></div>
+        <button class="btn" id="gruposPostAtualizar">Atualizar</button>
+      </div>
+      <div class="stats-grid" id="gruposPostCartoes"></div>
+      <div class="filters-bar">
+        <button class="btn btn-ghost btn-ghost-ativo" id="abaGruposPostGrupos">Grupos</button>
+        <button class="btn btn-ghost" id="abaGruposPostPosts">Postagens</button>
+        <span id="gruposPostFiltroWrap" hidden>
+          <select id="gruposPostFiltro">
+            <option value="rascunhos">Rascunhos aguardando</option>
+            <option value="fila">Na fila (aprovadas)</option>
+            <option value="enviadas">Enviadas</option>
+            <option value="falhas">Falhas</option>
+            <option value="todas">Todas</option>
+          </select>
+        </span>
+      </div>
+      <div id="gruposPostCorpo"><p class="table-empty">Carregando...</p></div>
     </section>
 
     <!-- ===== TUTORIAL ===== -->
@@ -1453,5 +1477,6 @@
 <script src="js/funil-consorcio.js"></script>
 <script src="js/comissoes.js"></script>
 <script src="js/conversas.js"></script>
+<script src="js/grupos-postagens.js"></script>
 </body>
 </html>

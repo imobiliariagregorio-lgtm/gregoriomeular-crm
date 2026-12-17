@@ -937,3 +937,4 @@ html[data-theme="claro"] .bot-toggle{ color:#FFFFFF; }
 .conversa-resposta{margin-top:12px;display:flex;flex-direction:column;gap:6px;}
 .conversa-resposta textarea{width:100%;min-height:70px;border-radius:8px;padding:8px;background:var(--navy-900);color:var(--white);border:1px solid var(--navy-600);resize:vertical;}
 .conversa-resposta .acoes{display:flex;gap:8px;flex-wrap:wrap;}
+.badge-feed-ok{background:rgba(76,175,125,.18);color:#4caf7d;}
