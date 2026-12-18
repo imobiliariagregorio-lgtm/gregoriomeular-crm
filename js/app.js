@@ -7750,7 +7750,7 @@ async function loadEquipe() {
       <td>${u.cargo}</td>
       <td>${u.email}</td>
       <td>${u.ativo ? '✅' : '—'}</td>
-      <td>${u.recebe_leads === false ? '<span class="badge-oculto">Pausado</span>' : '✅'}${u.atende_consorcio ? ' <span class="badge-mini" title="Atende leads de consórcio">🏦</span>' : ''}</td>
+      <td>${u.recebe_leads === false ? '<span class="badge-oculto">Pausado</span>' : '✅'}${u.recebe_leads !== false ? (u.recebe_leads_meta === false ? ' <span class="badge-oculto" title="Não recebe leads de campanhas Meta Ads">Sem Meta Ads</span>' : ' <span class="badge-mini" title="Recebe leads de campanhas Meta Ads">📣 Meta</span>') : ''}${u.atende_consorcio ? ' <span class="badge-mini" title="Atende leads de consórcio">🏦</span>' : ''}</td>
       <td>${u.visivel_no_site === false ? '<span class="badge-oculto">Oculto do site</span>' : '—'}</td>
       <td>
         ${u.auth_user_id
@@ -7793,6 +7793,8 @@ function usuarioForm(u = {}) {
       <div class="form-row full"><label class="check-row"><input type="checkbox" id="u-ativo" ${u.ativo !== false ? 'checked' : ''}> Ativo</label></div>
       <div class="form-row full"><label class="check-row"><input type="checkbox" id="u-recebe-leads" ${u.recebe_leads !== false ? 'checked' : ''}> Recebe leads na roleta automática</label></div>
       <p style="grid-column:1/-1;font-size:.78rem;color:var(--gray-text);margin-top:-8px;">Desmarque pra tirar temporariamente esse corretor do rodízio de novos leads (ex: férias, fora do escritório) sem desativar o acesso dele ao sistema.</p>
+      ${podeVerFinanceiro ? `<div class="form-row full"><label class="check-row"><input type="checkbox" id="u-recebe-leads-meta" ${u.recebe_leads_meta !== false ? 'checked' : ''}> Recebe leads das campanhas Meta Ads (Facebook/Instagram)</label></div>
+      <p style="grid-column:1/-1;font-size:.78rem;color:var(--gray-text);margin-top:-8px;">Desmarque pra esse corretor não receber leads que vêm de anúncios Meta Ads, continuando a receber os demais (site, placa, WhatsApp, outros). Só Administração e Gerência alteram.</p>` : ''}
       <div class="form-row full"><label class="check-row"><input type="checkbox" id="u-atende-consorcio" ${u.atende_consorcio ? 'checked' : ''}> Atende leads de consórcio (entra na roleta de consórcio; precisa estar com "Recebe leads" marcado)</label></div>
       <div class="form-row full"><label class="check-row"><input type="checkbox" id="u-visivel-site" ${(u.id ? u.visivel_no_site !== false : false) ? 'checked' : ''}> Aparecer na página de equipe do site</label></div>
       ${podeVerFinanceiro ? `
@@ -7925,6 +7927,7 @@ function bindUsuarioForm() {
       visivel_no_site: $('#u-visivel-site').checked,
       foto_url: fotoUrl && fotoUrl.startsWith('blob:') ? null : fotoUrl,
     };
+    if (podeVerFinanceiro && $('#u-recebe-leads-meta')) payload.recebe_leads_meta = $('#u-recebe-leads-meta').checked;
     if (!id && !payload.foto_url) delete payload.foto_url;
     // Usuário novo: nome de exibição = nome (a coluna nome_exibicao é usada nos seletores/listas).
     if (!id) payload.nome_exibicao = payload.nome;
