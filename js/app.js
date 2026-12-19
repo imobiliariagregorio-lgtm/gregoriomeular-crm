@@ -3526,6 +3526,15 @@ async function imovelForm(im = {}) {
           </div>
         </div>
       </div>
+      <div class="form-row">
+        <label>Comissão para parceiro (grupos)
+          <select id="im-comissao-parceria">
+            <option value="" ${!im.comissao_parceria ? 'selected' : ''}>Não definida (não envia aos grupos)</option>
+            <option value="4" ${Number(im.comissao_parceria) === 4 ? 'selected' : ''}>4%</option>
+            <option value="6" ${Number(im.comissao_parceria) === 6 ? 'selected' : ''}>6%</option>
+          </select>
+        </label>
+      </div>
       <div class="form-row full" style="display:flex;gap:20px;flex-wrap:wrap;">
         <label class="check-row"><input type="checkbox" id="im-mcmv" ${im.elegivel_mcmv ? 'checked' : ''}> Elegível MCMV</label>
         <label class="check-row"><input type="checkbox" id="im-financiamento" ${im.aceita_financiamento ? 'checked' : ''}> Aceita financiamento</label>
@@ -4346,6 +4355,7 @@ function bindImovelForm(im = {}) {
       valor_iptu: $('#im-valor-iptu').value || undefined,
       aceita_financiamento: $('#im-financiamento').checked,
       elegivel_mcmv: $('#im-mcmv').checked,
+      comissao_parceria: $('#im-comissao-parceria').value ? Number($('#im-comissao-parceria').value) : null,
       aceita_permuta: $('#im-permuta').checked,
       aceita_pets: $('#im-pets').value === '' ? null : $('#im-pets').value === '1',
       aceita_criancas: $('#im-criancas').value === '' ? null : $('#im-criancas').value === '1',
@@ -4584,6 +4594,7 @@ function bindImovelForm(im = {}) {
       comodos: parseTags($('#im-comodos').value),
       proximidades: parseTags($('#im-proximidades').value),
       elegivel_mcmv: $('#im-mcmv').checked,
+      comissao_parceria: $('#im-comissao-parceria').value ? Number($('#im-comissao-parceria').value) : null,
       aceita_financiamento: $('#im-financiamento').checked,
       aceita_permuta: $('#im-permuta').checked,
       aceita_pets: $('#im-pets').value === '' ? null : $('#im-pets').value === '1',
