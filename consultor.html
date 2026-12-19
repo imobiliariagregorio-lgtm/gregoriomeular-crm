@@ -469,7 +469,7 @@ let dadosCarregados = false;
 async function carregarImoveis() {
   const { data, error } = await sb
     .from('imoveis')
-    .select('titulo,codigo,cidade,bairro,tipo,quartos,area_total,area_construida,fase_obra,previsao_entrega,elegivel_mcmv,elegivel_cohapar,valor_venda,credito_associativo,prazo_fluxo_obras,renda_minima_aprovacao,aceita_renda_informal,exige_documentacao_limpa,valor_ato_fixo,situacao,status,grupo_empreendimento')
+    .select('titulo,codigo,cidade,bairro,tipo,quartos,area_total,area_construida,fase_obra,previsao_entrega,elegivel_mcmv,elegivel_cohapar,valor_venda,credito_associativo,prazo_fluxo_obras,renda_minima_aprovacao,aceita_renda_informal,exige_documentacao_limpa,valor_ato_fixo,situacao,status,grupo_empreendimento,tabela_fluxo')
     .eq('situacao', 'lancamento')
     .eq('status', 'disponivel');
 
@@ -498,6 +498,7 @@ async function carregarImoveis() {
     aceitaRendaInformal: im.aceita_renda_informal !== false,
     exigeDocumentacaoLimpa: im.exige_documentacao_limpa !== false,
     valorAtoFixo: im.valor_ato_fixo != null ? Number(im.valor_ato_fixo) : null,
+    tabelaFluxo: im.tabela_fluxo && Array.isArray(im.tabela_fluxo.linhas) && im.tabela_fluxo.linhas.length ? im.tabela_fluxo : null,
   })).filter((im) => im.valorVenda > 0);
 
   dadosCarregados = true;
@@ -598,10 +599,20 @@ function regraFiadorTxt(r){
   return found ? found.msg : null;
 }
 
+/* Tabela oficial de fluxo da incorporadora (coluna imoveis.tabela_fluxo): escolhe a linha da maior faixa de renda <= renda do cliente
+   (abaixo da menor faixa, usa a menor). Linhas com renda_extra são alternativas informativas da mesma faixa. */
+function linhaTabelaFluxo(tab, renda){
+  const base = tab.linhas.filter(l => l.renda_extra == null).sort((a,b)=>a.renda-b.renda);
+  let linha = base[0];
+  for (const l of base){ if (l.renda <= renda) linha = l; }
+  const extras = tab.linhas.filter(l => l.renda_extra != null && l.renda === linha.renda);
+  return { linha, extras, rendaMinima: base[0].renda };
+}
+
 function analisar(im, cli){
   const { empreendimento, unidade, codigo, cidade, bairro, tipo, quartos, area, faseObra, previsaoEntrega,
           mcmv: imMcmv, cohapar, valorVenda, associativo, fluxoObrasPadrao,
-          rendaMinimaAprovacao, aceitaRendaInformal, exigeDocumentacaoLimpa, valorAtoFixo } = im;
+          rendaMinimaAprovacao, aceitaRendaInformal, exigeDocumentacaoLimpa, valorAtoFixo, tabelaFluxo } = im;
 
   const modalidade = modalidadeCliente(cli);
   const usaMcmvRegras = (modalidade === 'mcmv') && imMcmv;
@@ -644,14 +655,30 @@ function analisar(im, cli){
     entradaOk = fundosDisponiveis >= entradaLiquida;
   }
 
-  const rendaOk = regraEspecial
-    ? ((cli.renda||0) >= rendaMinima && formaRendaOk && docOk)
-    : ((cli.renda||0) >= rendaMinima);
-  const parcelaOk = !cli.parcelaDesejada || parcela <= cli.parcelaDesejada;
+  let tabelaOficial = null;
+  let rendaOkBase = null;
+  if (tabelaFluxo){
+    const t = linhaTabelaFluxo(tabelaFluxo, cli.renda||0);
+    const l = t.linha;
+    tabelaOficial = { nome: tabelaFluxo.nome, validade: tabelaFluxo.validade, linha: l, extras: t.extras, rendaMinima: t.rendaMinima,
+      ativoCohapar: l.cohapar, regras: tabelaFluxo.regras || {} };
+    assoc = { sinal: l.ato, sinalFixo: false, valorBalao: 0, numBaloes: 0, totalBaloes: 0, restanteAposBaloes: 0,
+      mesesFluxo: l.obra_parcelas, parcelaFluxoObras: l.obra_valor, posParcelas: l.pos_parcelas, posValor: l.pos_valor };
+    entradaOk = fundosDisponiveis >= l.ato;
+    rendaOkBase = (cli.renda||0) >= t.rendaMinima;
+  }
 
-  return { empreendimento, unidade, codigo, cidade, bairro, tipo, quartos, area, faseObra, previsaoEntrega,
-    mcmv: imMcmv, cohapar, associativo, valorVenda, entradaIdeal, financiado, parcela, rendaMinima,
-    subsidioCohapar, subsidioCaixa, entradaLiquida, fundosDisponiveis, rendaOk, entradaOk, parcelaOk,
+  const rendaOk = rendaOkBase !== null ? rendaOkBase : (regraEspecial
+    ? ((cli.renda||0) >= rendaMinima && formaRendaOk && docOk)
+    : ((cli.renda||0) >= rendaMinima));
+  const parcelaCaixaTab = tabelaOficial ? tabelaOficial.linha.parcela_caixa : null;
+  const parcelaOk = !cli.parcelaDesejada || (parcelaCaixaTab != null ? parcelaCaixaTab : parcela) <= cli.parcelaDesejada;
+
+  return { empreendimento, unidade, codigo, cidade, bairro, tipo, quartos, area, faseObra, previsaoEntrega, tabelaOficial,
+    mcmv: imMcmv, cohapar, associativo, valorVenda, entradaIdeal, financiado,
+    parcela: parcelaCaixaTab != null ? parcelaCaixaTab : parcela,
+    rendaMinima: tabelaOficial ? tabelaOficial.rendaMinima : rendaMinima,
+    subsidioCohapar: tabelaOficial?0:subsidioCohapar, subsidioCaixa: tabelaOficial?0:subsidioCaixa, entradaLiquida, fundosDisponiveis, rendaOk, entradaOk, parcelaOk,
     modalidade, assoc, regraEspecial, rendaMinimaAprovacao, aceitaRendaInformal, exigeDocumentacaoLimpa,
     formaRendaOk, docOk };
 }
@@ -787,8 +814,36 @@ function reasonsHtml(r, cli){
   return html;
 }
 
+function fmtR$c(v){ return 'R$ ' + Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function fmtDataBR(d){ return d ? d.split('-').reverse().join('/') : ''; }
+
+/* Fluxo OFICIAL da incorporadora por faixa de renda (tabela cadastrada em imoveis.tabela_fluxo) */
+function tabelaOficialBoxHtml(r){
+  const t = r.tabelaOficial, l = t.linha;
+  const abaixo = !r.rendaOk;
+  const extras = t.extras.map(e => `<div class="assoc-note" style="margin-top:6px;"><b>Com renda extra comprovada de ${fmtR$c(e.renda_extra)}:</b> ato ${fmtR$c(e.ato)} · obra ${e.obra_parcelas}x de ${fmtR$c(e.obra_valor)} · pós-obra ${e.pos_parcelas}x de ${fmtR$c(e.pos_valor)}</div>`).join('');
+  return `<div class="assoc-box">
+    <div class="assoc-title">🏗 Fluxo oficial — ${t.nome}${t.validade ? ' <span style="font-weight:500;">(válido até '+fmtDataBR(t.validade)+')</span>' : ''}</div>
+    <div class="assoc-grid">
+      <div class="a-stat"><div class="label">Renda da faixa</div><div class="val">${fmtR$c(l.renda)}</div></div>
+      <div class="a-stat"><div class="label">Libera Caixa</div><div class="val">${fmtR$c(l.libera_caixa)}</div></div>
+      <div class="a-stat"><div class="label">Parcela Caixa</div><div class="val">${fmtR$c(l.parcela_caixa)}</div></div>
+      <div class="a-stat"><div class="label">Subsídio COHAPAR</div><div class="val">${l.cohapar ? 'Sim' : 'Não'}</div></div>
+      <div class="a-stat"><div class="label">Ato</div><div class="val">${fmtR$c(l.ato)}</div></div>
+      <div class="a-stat"><div class="label">Obra (${l.obra_parcelas}x)</div><div class="val">${fmtR$c(l.obra_valor)}</div></div>
+      <div class="a-stat"><div class="label">Balão</div><div class="val">${fmtR$c(l.balao)}</div></div>
+      <div class="a-stat"><div class="label">Pós-obra (${l.pos_parcelas}x)</div><div class="val">${fmtR$c(l.pos_valor)}</div></div>
+    </div>
+    ${abaixo ? `<div class="assoc-note"><b>Renda abaixo da menor faixa da tabela (${fmtR$c(t.rendaMinima)}).</b> Valores acima são os da menor faixa, apenas como referência.</div>` : ''}
+    ${l.cohapar ? '' : '<div class="assoc-note"><b>Esta faixa fica fora do subsídio COHAPAR.</b></div>'}
+    ${extras}
+    <div class="assoc-note">Simulação prévia para clientes dentro da faixa de subsídio da COHAPAR e sem condicionamento de crédito. Fora desse perfil, o fluxo é ajustado com a plataforma. Ato mínimo de ${fmtR$c(t.regras.ato_minimo_com_renda_extra||1000)} só com renda extra comprovada. Apoio à produção (juros de obra) cobrado à parte.</div>
+  </div>`;
+}
+
 function assocBoxHtml(r){
   if (!r.associativo) return '';
+  if (r.tabelaOficial) return tabelaOficialBoxHtml(r);
   const a = r.assoc;
   return `<div class="assoc-box">
     <div class="assoc-title">🏗 Estrutura de pagamento — Crédito Associativo</div>
@@ -829,7 +884,7 @@ function propCardHtml(r, cli, rank){
     <div class="stat-grid">
       <div class="stat"><div class="label">Valor</div><div class="val">${fmtR$(r.valorVenda)}</div></div>
       <div class="stat"><div class="label">${r.associativo?'Sinal de ato':'Entrada líquida'}</div><div class="val">${fmtR$(r.associativo?r.assoc.sinal:r.entradaLiquida)}</div></div>
-      <div class="stat"><div class="label">Parcela ${r.associativo?'pós-chave':'est.'}</div><div class="val">${fmtR$(r.parcela)}</div></div>
+      <div class="stat"><div class="label">${r.tabelaOficial?'Parcela Caixa':'Parcela '+(r.associativo?'pós-chave':'est.')}</div><div class="val">${fmtR$(r.parcela)}</div></div>
       <div class="stat"><div class="label">Renda mínima</div><div class="val">${fmtR$(r.rendaMinima)}</div></div>
     </div>
 
