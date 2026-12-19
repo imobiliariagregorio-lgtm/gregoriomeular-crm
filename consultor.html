@@ -802,14 +802,21 @@ function reasonsHtml(r, cli){
   if (cli.restricao) extra.push('⚠ Cliente com restrição no CPF — análise de crédito pode travar, confirme antes de avançar');
 
   let warnItems = [];
+  let okItems = [];
   const regraF = r.associativo ? regraFiadorTxt(r) : null;
   if (regraF){
-    const semConfirmar = cli.temFiador !== 'sim' && !regraF.toLowerCase().includes('reforço');
-    warnItems.push(`<b>Regra específica deste empreendimento:</b> ${regraF}${semConfirmar ? ' — cliente ainda não confirmou ter fiador, verifique antes de avançar.' : ''}`);
+    const exigeFiador = !regraF.toLowerCase().includes('reforço');
+    if (exigeFiador && cli.temFiador){
+      okItems.push(`<b>Regra específica deste empreendimento:</b> ${regraF} — cliente informou que tem fiador ✓`);
+    } else {
+      const semConfirmar = exigeFiador && !cli.temFiador;
+      warnItems.push(`<b>Regra específica deste empreendimento:</b> ${regraF}${semConfirmar ? ' — cliente ainda não confirmou ter fiador, verifique antes de avançar.' : ''}`);
+    }
   }
 
   let html = items.map(it=>`<li class="${it.cls}"><span class="ico">${it.ico}</span>${it.txt}</li>`).join('');
   html += extra.map(t=>`<li class="info"><span class="ico">!</span><span class="txt">${t}</span></li>`).join('');
+  html += okItems.map(t=>`<li class="ok"><span class="ico">✓</span><span class="txt">${t}</span></li>`).join('');
   html += warnItems.map(t=>`<li class="warn"><span class="ico">!</span><span class="txt">${t}</span></li>`).join('');
   return html;
 }
@@ -828,14 +835,14 @@ function tabelaOficialBoxHtml(r){
       <div class="a-stat"><div class="label">Renda da faixa</div><div class="val">${fmtR$c(l.renda)}</div></div>
       <div class="a-stat"><div class="label">Libera Caixa</div><div class="val">${fmtR$c(l.libera_caixa)}</div></div>
       <div class="a-stat"><div class="label">Parcela Caixa</div><div class="val">${fmtR$c(l.parcela_caixa)}</div></div>
-      <div class="a-stat"><div class="label">Subsídio COHAPAR</div><div class="val">${l.cohapar ? 'Sim' : 'Não'}</div></div>
+      <div class="a-stat"><div class="label">Subsídio COHAPAR</div><div class="val">${l.cohapar ? fmtR$(ASSUMP.cohapar.geral) : 'Não'}</div></div>
       <div class="a-stat"><div class="label">Ato</div><div class="val">${fmtR$c(l.ato)}</div></div>
       <div class="a-stat"><div class="label">Obra (${l.obra_parcelas}x)</div><div class="val">${fmtR$c(l.obra_valor)}</div></div>
       <div class="a-stat"><div class="label">Balão</div><div class="val">${fmtR$c(l.balao)}</div></div>
       <div class="a-stat"><div class="label">Pós-obra (${l.pos_parcelas}x)</div><div class="val">${fmtR$c(l.pos_valor)}</div></div>
     </div>
     ${abaixo ? `<div class="assoc-note"><b>Renda abaixo da menor faixa da tabela (${fmtR$c(t.rendaMinima)}).</b> Valores acima são os da menor faixa, apenas como referência.</div>` : ''}
-    ${l.cohapar ? '' : '<div class="assoc-note"><b>Esta faixa fica fora do subsídio COHAPAR.</b></div>'}
+    ${l.cohapar ? `<div class="assoc-note"><b>O subsídio COHAPAR de ${fmtR$(ASSUMP.cohapar.geral)} entra na composição do financiamento (junto ao valor liberado pela Caixa) e não abate o ato</b> — o ato da faixa é o da tabela.</div>` : '<div class="assoc-note"><b>Esta faixa fica fora do subsídio COHAPAR.</b></div>'}
     ${extras}
     <div class="assoc-note">Simulação prévia para clientes dentro da faixa de subsídio da COHAPAR e sem condicionamento de crédito. Fora desse perfil, o fluxo é ajustado com a plataforma. Ato mínimo de ${fmtR$c(t.regras.ato_minimo_com_renda_extra||1000)} só com renda extra comprovada. Apoio à produção (juros de obra) cobrado à parte.</div>
   </div>`;
