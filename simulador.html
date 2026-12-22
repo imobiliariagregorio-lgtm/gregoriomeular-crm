@@ -129,6 +129,7 @@
     <div class="modo" id="modoSeletor">
       <button type="button" id="modoLanc" class="active" data-modo="lancamento">Lançamento</button>
       <button type="button" id="modoPronto" data-modo="pronto">Imóvel pronto (Caixa)</button>
+      <button type="button" id="modoTerreno" data-modo="terreno">Terreno</button>
     </div>
 
     <div id="grpPronto" class="hidden">
@@ -139,7 +140,7 @@
       <div class="field">
         <label>Valor do laudo / avaliação da Caixa (R$)</label>
         <input type="number" id="pLaudo" value="326000" min="0" step="1000">
-        <div class="hint">A Caixa financia sobre o menor valor entre venda e avaliação; aqui usamos a cota sobre o laudo, limitada ao valor de venda.</div>
+        <div class="hint">Financiável máximo = cota sobre o laudo de avaliação, limitado ao valor de venda.</div>
       </div>
       <div class="field">
         <label>Cota máxima de financiamento (%)</label>
@@ -148,6 +149,18 @@
       <div class="field">
         <label>Entrada disponível do cliente (R$) — opcional</label>
         <input type="number" id="pEntrada" value="" min="0" step="500" placeholder="Deixe vazio para calcular a entrada necessária">
+      </div>
+    </div>
+
+    <div id="grpTerreno" class="hidden">
+      <div class="field">
+        <label>Valor do terreno (R$)</label>
+        <input type="number" id="tValor" value="192000" min="0" step="1000">
+      </div>
+      <div class="field">
+        <label>Entrada (%)</label>
+        <input type="number" id="tEntradaPct" value="10" min="0" max="100" step="1">
+        <div class="hint" id="tEntradaHint"></div>
       </div>
     </div>
 
@@ -198,11 +211,17 @@
       <div class="resumo cinco">
         <div class="box"><b id="prVenda">—</b><span>Valor de venda</span></div>
         <div class="box"><b id="prLaudo">—</b><span>Laudo Caixa</span></div>
-        <div class="box"><b id="prMax">—</b><span>Financiável máx. (<span id="prCota">80</span>%)</span></div>
+        <div class="box"><b id="prMax">—</b><span id="prMaxLbl">Financiável máx. (80%)</span></div>
         <div class="box"><b id="prEntNec">—</b><span>Entrada necessária</span></div>
         <div class="box"><b id="prFin">—</b><span>Valor financiado</span></div>
         <div class="box"><b id="prEntInf">—</b><span>Entrada informada</span></div>
       </div>
+    </div>
+
+    <div class="resumo hidden" id="resTerreno">
+      <div class="box"><b id="tcValor">—</b><span>Valor do terreno</span></div>
+      <div class="box"><b id="tcEntrada">—</b><span id="tcEntradaLbl">Entrada (10%)</span></div>
+      <div class="box"><b id="tcFin">—</b><span>Valor financiado</span></div>
     </div>
 
     <div class="resumo" id="resLanc">
@@ -251,7 +270,8 @@ const fmt=(v)=>'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFr
 
 let prazosAtivos = [140,180,240,300];
 let modo = 'lancamento';
-const PRAZOS_PADRAO = {lancamento:[140,180,240,300], pronto:[240,300,360,420]};
+const PRAZOS_PADRAO = {lancamento:[140,180,240,300], pronto:[240,300,360,420], terreno:[140,180,240,300]};
+const MODO_NOME = {lancamento:'Lançamento', pronto:'Imóvel pronto (Caixa)', terreno:'Terreno'};
 
 function pmtPrice(principal, taxaAnualPct, n){
   if(principal<=0||n<=0) return 0;
@@ -286,9 +306,16 @@ function setModo(m){
   modo = m;
   $('#modoLanc').classList.toggle('active', m==='lancamento');
   $('#modoPronto').classList.toggle('active', m==='pronto');
-  ['grpLanc','resLanc'].forEach(id=>$('#'+id).classList.toggle('hidden', m==='pronto'));
+  $('#modoTerreno').classList.toggle('active', m==='terreno');
+  ['grpLanc','resLanc'].forEach(id=>$('#'+id).classList.toggle('hidden', m!=='lancamento'));
   ['grpPronto','resPronto','discPronto'].forEach(id=>$('#'+id).classList.toggle('hidden', m!=='pronto'));
-  $('#modoTag').textContent = 'Modo: ' + (m==='pronto' ? 'Imóvel pronto (Caixa)' : 'Lançamento');
+  ['grpTerreno','resTerreno'].forEach(id=>$('#'+id).classList.toggle('hidden', m!=='terreno'));
+  $('#modoTag').textContent = 'Modo: ' + MODO_NOME[m];
+  if(m==='terreno') $('#taxaAnual').value = 12;
+  const sel = $('#compatTipo');
+  sel.disabled = (m==='terreno');
+  if(m==='terreno') sel.value = 'terreno';
+  else if(sel.value==='terreno') sel.value = '';
   prazosAtivos = [...PRAZOS_PADRAO[m]];
   $('#prazosCustom').value = prazosAtivos.join(',');
   renderChips();
@@ -296,6 +323,7 @@ function setModo(m){
 }
 $('#modoLanc').addEventListener('click', ()=>setModo('lancamento'));
 $('#modoPronto').addEventListener('click', ()=>setModo('pronto'));
+$('#modoTerreno').addEventListener('click', ()=>setModo('terreno'));
 
 function calcularPronto(){
   const venda = Number($('#pVenda').value)||0;
@@ -323,7 +351,7 @@ function calcularPronto(){
 
   $('#prVenda').textContent = fmt(venda);
   $('#prLaudo').textContent = fmt(laudo);
-  $('#prCota').textContent = cota;
+  $('#prMaxLbl').textContent = `Financiável máx. (${cota}%)`;
   $('#prMax').textContent = fmt(financiadoMax);
   $('#prEntNec').textContent = fmt(entradaNecessaria);
   $('#prFin').textContent = fmt(financiado);
@@ -358,6 +386,31 @@ function calcularPronto(){
   window.__ultimaSimulacao = { modo:'pronto', venda, laudo, cota, financiadoMax, entradaNecessaria, entInf, financiado, situacao, falta, taxaAnual, linhas, statusTxt: plain };
 }
 
+function calcularTerreno(){
+  const valor = Number($('#tValor').value)||0;
+  const entradaPct = Number($('#tEntradaPct').value)||0;
+  const taxaAnual = Number($('#taxaAnual').value)||0;
+  const entrada = valor*(entradaPct/100);
+  const financiado = Math.max(0, valor-entrada);
+  $('#tEntradaHint').textContent = `= ${fmt(entrada)}`;
+  $('#tcValor').textContent = fmt(valor);
+  $('#tcEntrada').textContent = fmt(entrada);
+  $('#tcEntradaLbl').textContent = `Entrada (${entradaPct}%)`;
+  $('#tcFin').textContent = fmt(financiado);
+  const linhas = prazosAtivos.map(n=>{
+    const parcela = pmtPrice(financiado, taxaAnual, n);
+    return {n, parcela, totalPago: parcela*n, totalJuros: parcela*n-financiado};
+  });
+  $('#tabelaBody').innerHTML = linhas.map(l=>`
+    <tr>
+      <td><strong>${l.n} meses</strong></td>
+      <td class="destaque">${fmt(l.parcela)}</td>
+      <td>${fmt(l.totalPago)}</td>
+      <td>${fmt(l.totalJuros)}</td>
+    </tr>`).join('') || '<tr><td colspan="4">Informe ao menos um prazo.</td></tr>';
+  window.__ultimaSimulacao = { modo:'terreno', valorTotal:valor, entradaPct, entrada, financiado, taxaAnual, linhas };
+}
+
 function calcular(){
   calcularBase();
   renderCompat();
@@ -365,6 +418,7 @@ function calcular(){
 
 function calcularBase(){
   if(modo==='pronto') return calcularPronto();
+  if(modo==='terreno') return calcularTerreno();
   const valorTotal = Number($('#valorTotal').value)||0;
   const entradaPct = Number($('#entradaPct').value)||0;
   const entradaVezes = Math.max(1, Number($('#entradaVezes').value)||1);
@@ -423,8 +477,8 @@ async function carregarImoveisVenda(){
 
 function buscarCompativeis(sim){
   if(!sim||!IMOVEIS_VENDA) return {lista:[],criterio:''};
-  const tipo = $('#compatTipo').value;
-  let base = IMOVEIS_VENDA.filter(i=>tipo ? i.tipo===tipo : (sim.modo!=='pronto' || !['terreno','area_rural'].includes(i.tipo)));
+  const tipo = sim.modo==='terreno' ? '' : $('#compatTipo').value;
+  let base = IMOVEIS_VENDA.filter(i=>sim.modo==='terreno' ? ['terreno','area_urbana'].includes(i.tipo) : (tipo ? i.tipo===tipo : (sim.modo!=='pronto' || !['terreno','area_rural','area_urbana'].includes(i.tipo))));
   if(sim.modo==='pronto'){
     const cota = sim.cota;
     let lista = base.filter(i=>i.situacao==='pronto' && i.aceita_financiamento===true).map(i=>{
@@ -440,18 +494,20 @@ function buscarCompativeis(sim){
       lista = lista.filter(i=>i.valor_venda <= sim.venda + 0.005);
       criterio = `Imóveis prontos (casas e apartamentos) que aceitam financiamento com valor de venda até ${fmt(sim.venda)}. Informe a entrada disponível para filtrar pelo que o cliente consegue pagar.`;
     }
+    const nMax = prazosAtivos.length ? Math.max(...prazosAtivos) : 0;
+    lista = lista.map(i=>({...i, nMax, parcela: nMax ? pmtPrice(i.valor_venda-i.entNec, sim.taxaAnual, nMax) : 0}));
     lista.sort((a,b)=>b.valor_venda-a.valor_venda);
     return {lista, criterio};
   }
   const ref = sim.valorTotal, lo = ref*0.9, hi = ref*1.1;
-  let lista = base.filter(i=>i.situacao==='lancamento' && i.valor_venda>=lo && i.valor_venda<=hi).map(i=>{
+  let lista = base.filter(i=>(sim.modo==='terreno' || i.situacao==='lancamento') && i.valor_venda>=lo && i.valor_venda<=hi).map(i=>{
     const nMax = prazosAtivos.length ? Math.max(...prazosAtivos) : 0;
     const entrada = i.valor_venda*(sim.entradaPct/100);
     const parcela = nMax ? pmtPrice(i.valor_venda-entrada, sim.taxaAnual, nMax) : 0;
     return {...i, entrada, parcela, nMax};
   });
   lista.sort((a,b)=>Math.abs(a.valor_venda-ref)-Math.abs(b.valor_venda-ref));
-  return {lista, criterio:`Lançamentos disponíveis com valor entre ${fmt(lo)} e ${fmt(hi)} (±10% de ${fmt(ref)}). Parcela estimada com a mesma entrada (${sim.entradaPct}%), taxa e o maior prazo selecionado.`};
+  return {lista, criterio:`${sim.modo==='terreno'?'Terrenos':'Lançamentos'} disponíveis com valor entre ${fmt(lo)} e ${fmt(hi)} (±10% de ${fmt(ref)}). Parcela estimada com a mesma entrada (${sim.entradaPct}%), taxa e o maior prazo selecionado.`};
 }
 
 function cardImovel(i, sim){
@@ -468,7 +524,7 @@ function cardImovel(i, sim){
     if(i.aceita_financiamento===false) tags.push('<span class="tag warn">Sem financiamento direto</span>');
   }
   let extra = '';
-  if(sim.modo==='pronto') extra = `Entrada necessária: <strong>${fmt(i.entNec)}</strong>`;
+  if(sim.modo==='pronto') extra = `Entrada necessária: <strong>${fmt(i.entNec)}</strong><br>Parcela est. (${i.nMax}x): <strong>${fmt(i.parcela)}</strong>`;
   else extra = `Entrada ${sim.entradaPct}%: ${fmt(i.entrada)}<br>Parcela est. (${i.nMax}x): <strong>${fmt(i.parcela)}</strong>`;
   return `<div class="imv">${foto?`<div class="foto" style="background-image:url('${esc(foto)}')"></div>`:'<div class="foto"></div>'}
     <div class="corpo"><span class="cod">${esc(i.codigo)}</span>
@@ -493,21 +549,35 @@ function renderCompat(){
   window.__ultimaSimulacao.compat = lista;
 }
 
-function textoImoveis(){
+function blocoImoveis(){
   const sim = window.__ultimaSimulacao;
   if(!sim||!compatAtual.length) return '';
-  let t = 'IMÓVEIS QUE SE ENCAIXAM NA SUA SIMULAÇÃO — GREGÓRIO | MEU LAR IMOBILIÁRIA\n\n';
-  compatAtual.forEach(i=>{
-    t += `• ${i.codigo} — ${[i.bairro,i.cidade].filter(Boolean).join(', ')}\n  ${i.titulo}\n  ${i.situacao==='lancamento'?'A partir de ':''}${fmt(i.valor_venda)}`;
-    t += sim.modo==='pronto' ? ` | entrada necessária ${fmt(i.entNec)}\n\n` : ` | parcela est. ${i.nMax}x ${fmt(i.parcela)}\n\n`;
+  const MAX = 8;
+  const termo = sim.modo==='terreno' ? 'TERRENOS' : 'IMÓVEIS';
+  let t = `🏠 ${termo} QUE SE ENCAIXAM NA SUA SIMULAÇÃO\n\n`;
+  compatAtual.slice(0,MAX).forEach(i=>{
+    const area = i.area_construida || i.area_total;
+    const tipo = [TIPO_LABEL[i.tipo]||i.tipo, area?Number(area).toLocaleString('pt-BR')+' m²':''].filter(Boolean).join(' · ');
+    t += `📍 ${i.titulo} (${i.codigo})\n${tipo}${tipo?' — ':''}${[i.bairro,i.cidade].filter(Boolean).join(', ')}\n`;
+    t += `💰 ${i.situacao==='lancamento'?'A partir de ':''}${fmt(i.valor_venda)}\n`;
+    t += sim.modo==='pronto'
+      ? `Entrada necessária: ${fmt(i.entNec)}\nParcela est. (${i.nMax}x): ${fmt(i.parcela)}\n\n`
+      : `Entrada (${sim.entradaPct}%): ${fmt(i.entrada)}\nParcela est. (${i.nMax}x): ${fmt(i.parcela)}\n\n`;
   });
-  t += '⚠️ Valores sujeitos a análise de crédito e confirmação de disponibilidade.';
+  if(compatAtual.length>MAX) t += `… e mais ${compatAtual.length-MAX} opção(ões) disponíveis — consulte-nos.\n\n`;
   return t;
+}
+
+function textoImoveis(){
+  const b = blocoImoveis();
+  if(!b) return '';
+  return 'GREGÓRIO | MEU LAR IMOBILIÁRIA\n\n' + b + '⚠️ Simulação aproximada, sujeita à análise de crédito e à confirmação de disponibilidade.';
 }
 
 function montarTexto(){
   const s = window.__ultimaSimulacao;
   if(!s) return '';
+  const imv = blocoImoveis();
   if(s.modo==='pronto'){
     let t = `SIMULAÇÃO DE FINANCIAMENTO — IMÓVEL PRONTO (CAIXA)\nGREGÓRIO | MEU LAR IMOBILIÁRIA\n\n`;
     t += `Modo: Imóvel pronto (Caixa)\n`;
@@ -523,18 +593,21 @@ function montarTexto(){
     t += `Taxa de referência: ${s.taxaAnual}% ao ano\n\n`;
     t += `Prazo | Parcela mensal | Total pago | Total de juros\n`;
     s.linhas.forEach(l=>{ t += `${l.n} meses | ${fmt(l.parcela)} | ${fmt(l.totalPago)} | ${fmt(l.totalJuros)}\n`; });
-    t += `\n⚠️ Simulação aproximada pela Tabela PRICE, sujeita à análise de crédito e ao laudo de avaliação da Caixa. Valores finais de entrada, parcelas e taxa serão definidos pela Caixa.`;
+    t += `\n` + imv;
+    t += `⚠️ Simulação aproximada pela Tabela PRICE, sujeita à análise de crédito e ao laudo de avaliação da Caixa. Valores finais de entrada, parcelas e taxa serão definidos pela Caixa.`;
     return t;
   }
-  let txt = `SIMULAÇÃO DE FINANCIAMENTO — GREGÓRIO | MEU LAR IMOBILIÁRIA\n\n`;
-  txt += `Valor do imóvel: ${fmt(s.valorTotal)}\n`;
+  const terr = s.modo==='terreno';
+  let txt = `SIMULAÇÃO DE FINANCIAMENTO${terr?' — MODO: TERRENO':''} — GREGÓRIO | MEU LAR IMOBILIÁRIA\n\n`;
+  txt += `${terr?'Valor do terreno':'Valor do imóvel'}: ${fmt(s.valorTotal)}\n`;
   txt += `Entrada (${s.entradaPct}%): ${fmt(s.entrada)}`;
-  txt += s.entradaVezes>1 ? ` — parcelada em ${s.entradaVezes}x de ${fmt(s.parcelaEntrada)}\n` : ` — à vista\n`;
+  txt += (!terr && s.entradaVezes>1) ? ` — parcelada em ${s.entradaVezes}x de ${fmt(s.parcelaEntrada)}\n` : ` — à vista\n`;
   txt += `Valor a financiar: ${fmt(s.financiado)}\n`;
   txt += `Taxa de referência: ${s.taxaAnual}% ao ano\n\n`;
   txt += `Prazo | Parcela mensal | Total pago | Total de juros\n`;
   s.linhas.forEach(l=>{ txt += `${l.n} meses | ${fmt(l.parcela)} | ${fmt(l.totalPago)} | ${fmt(l.totalJuros)}\n`; });
-  txt += `\n⚠️ Simulação aproximada pela Tabela PRICE, apenas para planejamento. `;
+  txt += `\n` + imv;
+  txt += `⚠️ Simulação aproximada pela Tabela PRICE, apenas para planejamento. `;
   txt += `Valores finais de entrada, parcelas e taxa serão definidos pela incorporadora/instituição financeira na análise de crédito.`;
   return txt;
 }
@@ -551,7 +624,7 @@ $('#btnCopiar').addEventListener('click', ()=>{
   }).catch(()=>{});
 });
 
-['valorTotal','entradaPct','entradaVezes','taxaAnual','pVenda','pLaudo','pCota','pEntrada'].forEach(id=>{
+['valorTotal','entradaPct','entradaVezes','taxaAnual','pVenda','pLaudo','pCota','pEntrada','tValor','tEntradaPct'].forEach(id=>{
   document.getElementById(id).addEventListener('input', calcular);
 });
 
