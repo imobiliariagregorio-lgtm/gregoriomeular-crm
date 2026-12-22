@@ -77,6 +77,16 @@
   button.btn{background:var(--orange);color:#fff;border:none;border-radius:8px;padding:12px 20px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:'Sora',sans-serif;}
   button.btn.secondary{background:var(--navy);}
   button.btn:hover{opacity:.92;}
+  .modo{display:flex;gap:6px;background:var(--gray-light);padding:4px;border-radius:10px;margin-bottom:18px;border:1px solid var(--line);}
+  .modo button{flex:1;border:none;background:transparent;padding:10px 8px;border-radius:7px;font-size:13px;font-weight:700;color:var(--gray-dark);cursor:pointer;font-family:'Sora',sans-serif;}
+  .modo button.active{background:var(--navy);color:#fff;}
+  .modo-tag{display:inline-block;background:var(--navy);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:100px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:14px;}
+  .resumo.cinco{grid-template-columns:repeat(3,1fr);}
+  .status{border-radius:10px;padding:13px 15px;font-size:13.5px;margin-bottom:18px;line-height:1.5;font-weight:500;}
+  .status.ok{background:var(--green-bg);color:var(--green);border:1px solid var(--green);}
+  .status.alerta{background:var(--red-bg);color:var(--red);border:1px solid var(--red);}
+  .status.info{background:var(--gray-light);color:var(--navy);border:1px solid var(--line);}
+  .hidden{display:none !important;}
   textarea{width:100%;min-height:190px;margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:13px;font-size:12.5px;font-family:'IBM Plex Mono',monospace;color:var(--navy);display:none;background:var(--gray-light);}
 </style>
 </head>
@@ -97,6 +107,32 @@
   <div class="card card-pad">
     <h2>Dados da simulação</h2>
 
+    <div class="modo" id="modoSeletor">
+      <button type="button" id="modoLanc" class="active" data-modo="lancamento">Lançamento</button>
+      <button type="button" id="modoPronto" data-modo="pronto">Imóvel pronto (Caixa)</button>
+    </div>
+
+    <div id="grpPronto" class="hidden">
+      <div class="field">
+        <label>Valor de venda do imóvel (R$)</label>
+        <input type="number" id="pVenda" value="270000" min="0" step="1000">
+      </div>
+      <div class="field">
+        <label>Valor do laudo / avaliação da Caixa (R$)</label>
+        <input type="number" id="pLaudo" value="326000" min="0" step="1000">
+        <div class="hint">A Caixa financia sobre o menor valor entre venda e avaliação; aqui usamos a cota sobre o laudo, limitada ao valor de venda.</div>
+      </div>
+      <div class="field">
+        <label>Cota máxima de financiamento (%)</label>
+        <input type="number" id="pCota" value="80" min="0" max="100" step="1">
+      </div>
+      <div class="field">
+        <label>Entrada disponível do cliente (R$) — opcional</label>
+        <input type="number" id="pEntrada" value="" min="0" step="500" placeholder="Deixe vazio para calcular a entrada necessária">
+      </div>
+    </div>
+
+    <div id="grpLanc">
     <div class="field">
       <label>Valor total do imóvel (R$)</label>
       <input type="number" id="valorTotal" value="380000" min="0" step="1000">
@@ -112,6 +148,7 @@
       <label>Entrada parcelada em quantas vezes?</label>
       <input type="number" id="entradaVezes" value="1" min="1" max="48" step="1">
       <div class="hint" id="entradaParcelaHint"></div>
+    </div>
     </div>
 
     <div class="field">
@@ -135,8 +172,21 @@
 
   <div class="card card-pad">
     <h2>Resultado da simulação</h2>
+    <div class="modo-tag" id="modoTag">Modo: Lançamento</div>
 
-    <div class="resumo">
+    <div id="resPronto" class="hidden">
+      <div id="pStatus" class="status info"></div>
+      <div class="resumo cinco">
+        <div class="box"><b id="prVenda">—</b><span>Valor de venda</span></div>
+        <div class="box"><b id="prLaudo">—</b><span>Laudo Caixa</span></div>
+        <div class="box"><b id="prMax">—</b><span>Financiável máx. (<span id="prCota">80</span>%)</span></div>
+        <div class="box"><b id="prEntNec">—</b><span>Entrada necessária</span></div>
+        <div class="box"><b id="prFin">—</b><span>Valor financiado</span></div>
+        <div class="box"><b id="prEntInf">—</b><span>Entrada informada</span></div>
+      </div>
+    </div>
+
+    <div class="resumo" id="resLanc">
       <div class="box"><b id="rValorTotal">—</b><span>Valor do imóvel</span></div>
       <div class="box"><b id="rEntrada">—</b><span>Entrada (<span id="rEntradaPct">10</span>%)</span></div>
       <div class="box"><b id="rFinanciado">—</b><span>Valor financiado</span></div>
@@ -156,6 +206,7 @@
       definidos exclusivamente pela <strong>incorporadora/instituição financeira responsável</strong> na análise
       de crédito, podendo sofrer alteração sem aviso prévio. A Gregório | Meu Lar Imobiliária não garante
       os valores aqui apresentados.
+      <span id="discPronto" class="hidden"><br><br><strong>Imóvel pronto (Caixa):</strong> o valor financiável depende do laudo de avaliação, da análise de crédito e das condições vigentes da Caixa; a entrada necessária pode mudar se o laudo vier diferente do informado.</span>
     </div>
   </div>
 </div>
@@ -165,6 +216,8 @@ const $=(s)=>document.querySelector(s);
 const fmt=(v)=>'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 
 let prazosAtivos = [140,180,240,300];
+let modo = 'lancamento';
+const PRAZOS_PADRAO = {lancamento:[140,180,240,300], pronto:[240,300,360,420]};
 
 function pmtPrice(principal, taxaAnualPct, n){
   if(principal<=0||n<=0) return 0;
@@ -195,7 +248,84 @@ $('#prazosCustom').addEventListener('input', (e)=>{
   calcular();
 });
 
+function setModo(m){
+  modo = m;
+  $('#modoLanc').classList.toggle('active', m==='lancamento');
+  $('#modoPronto').classList.toggle('active', m==='pronto');
+  ['grpLanc','resLanc'].forEach(id=>$('#'+id).classList.toggle('hidden', m==='pronto'));
+  ['grpPronto','resPronto','discPronto'].forEach(id=>$('#'+id).classList.toggle('hidden', m!=='pronto'));
+  $('#modoTag').textContent = 'Modo: ' + (m==='pronto' ? 'Imóvel pronto (Caixa)' : 'Lançamento');
+  prazosAtivos = [...PRAZOS_PADRAO[m]];
+  $('#prazosCustom').value = prazosAtivos.join(',');
+  renderChips();
+  calcular();
+}
+$('#modoLanc').addEventListener('click', ()=>setModo('lancamento'));
+$('#modoPronto').addEventListener('click', ()=>setModo('pronto'));
+
+function calcularPronto(){
+  const venda = Number($('#pVenda').value)||0;
+  const laudo = Number($('#pLaudo').value)||0;
+  const cota = Math.min(100, Math.max(0, Number($('#pCota').value)||0));
+  const entInfRaw = $('#pEntrada').value;
+  const entInf = entInfRaw===''? null : Math.max(0, Number(entInfRaw)||0);
+  const taxaAnual = Number($('#taxaAnual').value)||0;
+
+  const financiadoMax = Math.min(venda, laudo*cota/100);
+  const entradaNecessaria = Math.max(0, venda - financiadoMax);
+
+  let financiado, entradaUsada, situacao, falta = 0;
+  if(entInf===null){
+    financiado = financiadoMax; entradaUsada = entradaNecessaria; situacao = 'calculada';
+  } else {
+    const finDesejado = Math.max(0, venda - entInf);
+    if(finDesejado <= financiadoMax + 0.005){
+      financiado = finDesejado; entradaUsada = entInf; situacao = 'suficiente';
+    } else {
+      financiado = financiadoMax; entradaUsada = entInf; situacao = 'insuficiente';
+      falta = finDesejado - financiadoMax;
+    }
+  }
+
+  $('#prVenda').textContent = fmt(venda);
+  $('#prLaudo').textContent = fmt(laudo);
+  $('#prCota').textContent = cota;
+  $('#prMax').textContent = fmt(financiadoMax);
+  $('#prEntNec').textContent = fmt(entradaNecessaria);
+  $('#prFin').textContent = fmt(financiado);
+  $('#prEntInf').textContent = entInf===null ? '—' : fmt(entInf);
+
+  const st = $('#pStatus');
+  let msg = '', cls = 'info';
+  if(situacao==='calculada'){
+    msg = `Entrada necessária: <strong>${fmt(entradaNecessaria)}</strong> (venda − financiável máximo).`;
+    if(laudo < venda) msg += ` <strong>Atenção:</strong> o laudo (${fmt(laudo)}) está abaixo do valor de venda, o que aumenta a entrada.`;
+  } else if(situacao==='suficiente'){
+    cls='ok'; msg = `✔ Entrada de ${fmt(entInf)} é suficiente. Entrada mínima exigida: ${fmt(entradaNecessaria)}.`;
+  } else {
+    cls='alerta'; msg = `✖ Entrada insuficiente: faltam <strong>${fmt(falta)}</strong> (entrada mínima: ${fmt(entradaNecessaria)}). Parcelas abaixo calculadas sobre o financiável máximo.`;
+  }
+  st.className = 'status ' + cls;
+  st.innerHTML = msg;
+
+  const linhas = prazosAtivos.map(n=>{
+    const parcela = pmtPrice(financiado, taxaAnual, n);
+    return {n, parcela, totalPago: parcela*n, totalJuros: parcela*n - financiado};
+  });
+  $('#tabelaBody').innerHTML = linhas.map(l=>`
+    <tr>
+      <td><strong>${l.n} meses</strong></td>
+      <td class="destaque">${fmt(l.parcela)}</td>
+      <td>${fmt(l.totalPago)}</td>
+      <td>${fmt(l.totalJuros)}</td>
+    </tr>`).join('') || '<tr><td colspan="4">Informe ao menos um prazo.</td></tr>';
+
+  const plain = st.textContent;
+  window.__ultimaSimulacao = { modo:'pronto', venda, laudo, cota, financiadoMax, entradaNecessaria, entInf, financiado, situacao, falta, taxaAnual, linhas, statusTxt: plain };
+}
+
 function calcular(){
+  if(modo==='pronto') return calcularPronto();
   const valorTotal = Number($('#valorTotal').value)||0;
   const entradaPct = Number($('#entradaPct').value)||0;
   const entradaVezes = Math.max(1, Number($('#entradaVezes').value)||1);
@@ -231,12 +361,30 @@ function calcular(){
     </tr>
   `).join('') || '<tr><td colspan="4">Informe ao menos um prazo.</td></tr>';
 
-  window.__ultimaSimulacao = { valorTotal, entradaPct, entrada, entradaVezes, parcelaEntrada, financiado, taxaAnual, linhas };
+  window.__ultimaSimulacao = { modo:'lancamento', valorTotal, entradaPct, entrada, entradaVezes, parcelaEntrada, financiado, taxaAnual, linhas };
 }
 
 function montarTexto(){
   const s = window.__ultimaSimulacao;
   if(!s) return '';
+  if(s.modo==='pronto'){
+    let t = `SIMULAÇÃO DE FINANCIAMENTO — IMÓVEL PRONTO (CAIXA)\nGREGÓRIO | MEU LAR IMOBILIÁRIA\n\n`;
+    t += `Modo: Imóvel pronto (Caixa)\n`;
+    t += `Valor de venda: ${fmt(s.venda)}\n`;
+    t += `Laudo/avaliação da Caixa: ${fmt(s.laudo)}\n`;
+    t += `Financiável máximo (${s.cota}% do laudo, limitado à venda): ${fmt(s.financiadoMax)}\n`;
+    t += `Entrada necessária: ${fmt(s.entradaNecessaria)}\n`;
+    if(s.entInf!==null){
+      t += `Entrada disponível: ${fmt(s.entInf)} — ` + (s.situacao==='suficiente' ? 'suficiente' : `insuficiente, faltam ${fmt(s.falta)}`) + `\n`;
+    }
+    if(s.laudo < s.venda) t += `Obs.: laudo abaixo do valor de venda, o que aumenta a entrada.\n`;
+    t += `Valor financiado: ${fmt(s.financiado)}\n`;
+    t += `Taxa de referência: ${s.taxaAnual}% ao ano\n\n`;
+    t += `Prazo | Parcela mensal | Total pago | Total de juros\n`;
+    s.linhas.forEach(l=>{ t += `${l.n} meses | ${fmt(l.parcela)} | ${fmt(l.totalPago)} | ${fmt(l.totalJuros)}\n`; });
+    t += `\n⚠️ Simulação aproximada pela Tabela PRICE, sujeita à análise de crédito e ao laudo de avaliação da Caixa. Valores finais de entrada, parcelas e taxa serão definidos pela Caixa.`;
+    return t;
+  }
   let txt = `SIMULAÇÃO DE FINANCIAMENTO — GREGÓRIO | MEU LAR IMOBILIÁRIA\n\n`;
   txt += `Valor do imóvel: ${fmt(s.valorTotal)}\n`;
   txt += `Entrada (${s.entradaPct}%): ${fmt(s.entrada)}`;
@@ -262,7 +410,7 @@ $('#btnCopiar').addEventListener('click', ()=>{
   }).catch(()=>{});
 });
 
-['valorTotal','entradaPct','entradaVezes','taxaAnual'].forEach(id=>{
+['valorTotal','entradaPct','entradaVezes','taxaAnual','pVenda','pLaudo','pCota','pEntrada'].forEach(id=>{
   document.getElementById(id).addEventListener('input', calcular);
 });
 
