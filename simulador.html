@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Simulador de Parcelas — Gregório | Meu Lar Imobiliária</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <link rel="icon" type="image/png" href="assets/logo-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -88,6 +89,24 @@
   .status.info{background:var(--gray-light);color:var(--navy);border:1px solid var(--line);}
   .hidden{display:none !important;}
   textarea{width:100%;min-height:190px;margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:13px;font-size:12.5px;font-family:'IBM Plex Mono',monospace;color:var(--navy);display:none;background:var(--gray-light);}
+  .compat-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;}
+  .compat-head h2{margin:0;}
+  .compat-sub{font-size:12.5px;color:var(--gray-dark);margin:0 0 14px;line-height:1.5;}
+  .compat-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;}
+  .imv{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;display:flex;flex-direction:column;}
+  .imv .foto{height:130px;background:var(--gray-light) center/cover no-repeat;}
+  .imv .corpo{padding:12px 13px;display:flex;flex-direction:column;gap:5px;flex:1;}
+  .imv .cod{font-size:11px;font-weight:700;color:var(--orange);letter-spacing:.04em;}
+  .imv .tit{font-size:13px;font-weight:600;color:var(--navy);line-height:1.35;}
+  .imv .loc{font-size:12px;color:var(--gray-dark);}
+  .imv .preco{font-family:'Sora',sans-serif;font-weight:800;font-size:1.05rem;color:var(--navy);margin-top:2px;}
+  .imv .det{font-size:12px;color:var(--gray-dark);line-height:1.45;}
+  .imv .tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:2px;}
+  .imv .tag{font-size:10.5px;font-weight:700;border-radius:100px;padding:2px 8px;background:var(--gray-light);color:var(--gray-dark);border:1px solid var(--line);}
+  .imv .tag.ok{background:var(--green-bg);color:var(--green);border-color:var(--green);}
+  .imv .tag.warn{background:var(--red-bg);color:var(--red);border-color:var(--red);}
+  .compat-vazio{background:var(--gray-light);border:1px solid var(--line);border-radius:10px;padding:16px;font-size:13px;color:var(--gray-dark);}
+  select.filtro{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--navy);background:#fff;font-family:'Inter',sans-serif;}
 </style>
 </head>
 <body>
@@ -209,6 +228,21 @@
       <span id="discPronto" class="hidden"><br><br><strong>Imóvel pronto (Caixa):</strong> o valor financiável depende do laudo de avaliação, da análise de crédito e das condições vigentes da Caixa; a entrada necessária pode mudar se o laudo vier diferente do informado.</span>
     </div>
   </div>
+
+  <div class="card card-pad" id="cardCompat" style="grid-column:1 / -1;">
+    <div class="compat-head">
+      <h2>Imóveis compatíveis com esta simulação</h2>
+      <select class="filtro" id="compatTipo" aria-label="Filtrar por tipo">
+        <option value="">Todos os tipos</option>
+        <option value="casa">Casa</option>
+        <option value="apartamento">Apartamento</option>
+        <option value="terreno">Terreno</option>
+      </select>
+    </div>
+    <p class="compat-sub" id="compatSub">Carregando imóveis cadastrados…</p>
+    <div class="compat-list" id="compatLista"></div>
+    <div class="actions"><button class="btn secondary" id="btnCopiarImoveis" type="button">📋 Copiar lista de imóveis p/ cliente</button></div>
+  </div>
 </div>
 
 <script>
@@ -325,6 +359,11 @@ function calcularPronto(){
 }
 
 function calcular(){
+  calcularBase();
+  renderCompat();
+}
+
+function calcularBase(){
   if(modo==='pronto') return calcularPronto();
   const valorTotal = Number($('#valorTotal').value)||0;
   const entradaPct = Number($('#entradaPct').value)||0;
@@ -362,6 +401,108 @@ function calcular(){
   `).join('') || '<tr><td colspan="4">Informe ao menos um prazo.</td></tr>';
 
   window.__ultimaSimulacao = { modo:'lancamento', valorTotal, entradaPct, entrada, entradaVezes, parcelaEntrada, financiado, taxaAnual, linhas };
+}
+
+
+/* ===== Imóveis compatíveis (somente leitura do banco) ===== */
+const sbc = window.supabase.createClient('https://yiyhspddvrypifxfzzdm.supabase.co','sb_publishable_JQK9ls0HmQDrGGOW8ClvDA_ehiFAUJd');
+let IMOVEIS_VENDA = null, imoveisErro = false;
+const esc = (v)=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TIPO_LABEL = {casa:'Casa',apartamento:'Apartamento',terreno:'Terreno',area_rural:'Área rural',kitnet:'Kitnet'};
+const FASE_LABEL = {breve_lancamento:'Breve lançamento',em_obras:'Em obras',ultimas_unidades:'Últimas unidades',entregue:'Entregue'};
+let compatAtual = [];
+
+async function carregarImoveisVenda(){
+  const {data,error} = await sbc.from('imoveis')
+    .select('codigo,titulo,tipo,cidade,bairro,quartos,area_total,area_construida,valor_venda,valor_avaliacao,situacao,fase_obra,previsao_entrega,aceita_financiamento,elegivel_mcmv,fotos')
+    .eq('finalidade','venda').eq('status','disponivel').gt('valor_venda',0);
+  if(error){ imoveisErro = true; IMOVEIS_VENDA = []; }
+  else IMOVEIS_VENDA = (data||[]).map(i=>({...i, valor_venda:Number(i.valor_venda), valor_avaliacao:i.valor_avaliacao!=null?Number(i.valor_avaliacao):null}));
+  renderCompat();
+}
+
+function buscarCompativeis(sim){
+  if(!sim||!IMOVEIS_VENDA) return {lista:[],criterio:''};
+  const tipo = $('#compatTipo').value;
+  let base = IMOVEIS_VENDA.filter(i=>tipo ? i.tipo===tipo : (sim.modo!=='pronto' || !['terreno','area_rural'].includes(i.tipo)));
+  if(sim.modo==='pronto'){
+    const cota = sim.cota;
+    let lista = base.filter(i=>i.situacao==='pronto' && i.aceita_financiamento===true).map(i=>{
+      const aval = i.valor_avaliacao || i.valor_venda;
+      const finMax = Math.min(i.valor_venda, aval*cota/100);
+      return {...i, entNec: Math.max(0, i.valor_venda - finMax), finMax};
+    });
+    let criterio;
+    if(sim.entInf!==null){
+      lista = lista.filter(i=>i.entNec <= sim.entInf + 0.005);
+      criterio = `Imóveis prontos (casas e apartamentos; escolha "Terreno" para incluir terrenos) que aceitam financiamento e cuja entrada necessária (venda − ${cota}% financiável) cabe nos ${fmt(sim.entInf)} de entrada informados.`;
+    } else {
+      lista = lista.filter(i=>i.valor_venda <= sim.venda + 0.005);
+      criterio = `Imóveis prontos (casas e apartamentos) que aceitam financiamento com valor de venda até ${fmt(sim.venda)}. Informe a entrada disponível para filtrar pelo que o cliente consegue pagar.`;
+    }
+    lista.sort((a,b)=>b.valor_venda-a.valor_venda);
+    return {lista, criterio};
+  }
+  const ref = sim.valorTotal, lo = ref*0.9, hi = ref*1.1;
+  let lista = base.filter(i=>i.situacao==='lancamento' && i.valor_venda>=lo && i.valor_venda<=hi).map(i=>{
+    const nMax = prazosAtivos.length ? Math.max(...prazosAtivos) : 0;
+    const entrada = i.valor_venda*(sim.entradaPct/100);
+    const parcela = nMax ? pmtPrice(i.valor_venda-entrada, sim.taxaAnual, nMax) : 0;
+    return {...i, entrada, parcela, nMax};
+  });
+  lista.sort((a,b)=>Math.abs(a.valor_venda-ref)-Math.abs(b.valor_venda-ref));
+  return {lista, criterio:`Lançamentos disponíveis com valor entre ${fmt(lo)} e ${fmt(hi)} (±10% de ${fmt(ref)}). Parcela estimada com a mesma entrada (${sim.entradaPct}%), taxa e o maior prazo selecionado.`};
+}
+
+function cardImovel(i, sim){
+  const foto = Array.isArray(i.fotos) && typeof i.fotos[0]==='string' && /^https:\/\//.test(i.fotos[0]) ? i.fotos[0] : '';
+  const area = i.area_construida || i.area_total;
+  const det = [];
+  if(i.quartos) det.push(i.quartos+' quarto'+(i.quartos>1?'s':''));
+  if(area) det.push(Number(area).toLocaleString('pt-BR')+' m²');
+  if(i.tipo) det.push(TIPO_LABEL[i.tipo]||i.tipo);
+  const tags = [];
+  if(i.elegivel_mcmv) tags.push('<span class="tag ok">MCMV</span>');
+  if(i.situacao==='lancamento'){
+    tags.push(`<span class="tag">${esc(FASE_LABEL[i.fase_obra]||'Lançamento')}</span>`);
+    if(i.aceita_financiamento===false) tags.push('<span class="tag warn">Sem financiamento direto</span>');
+  }
+  let extra = '';
+  if(sim.modo==='pronto') extra = `Entrada necessária: <strong>${fmt(i.entNec)}</strong>`;
+  else extra = `Entrada ${sim.entradaPct}%: ${fmt(i.entrada)}<br>Parcela est. (${i.nMax}x): <strong>${fmt(i.parcela)}</strong>`;
+  return `<div class="imv">${foto?`<div class="foto" style="background-image:url('${esc(foto)}')"></div>`:'<div class="foto"></div>'}
+    <div class="corpo"><span class="cod">${esc(i.codigo)}</span>
+    <span class="tit">${esc(i.titulo)}</span>
+    <span class="loc">${esc([i.bairro,i.cidade].filter(Boolean).join(', '))}</span>
+    <span class="preco">${i.situacao==='lancamento'?'a partir de ':''}${fmt(i.valor_venda)}</span>
+    <span class="det">${esc(det.join(' · '))}</span>
+    <span class="det">${extra}</span>
+    <div class="tags">${tags.join('')}</div></div></div>`;
+}
+
+function renderCompat(){
+  const sim = window.__ultimaSimulacao, sub = $('#compatSub'), box = $('#compatLista');
+  if(!sim) return;
+  if(IMOVEIS_VENDA===null){ sub.textContent='Carregando imóveis cadastrados…'; return; }
+  if(imoveisErro){ sub.textContent='Não foi possível carregar os imóveis agora. Recarregue a página.'; box.innerHTML=''; compatAtual=[]; return; }
+  const {lista, criterio} = buscarCompativeis(sim);
+  compatAtual = lista;
+  sub.textContent = criterio + (lista.length ? ` — ${lista.length} encontrado${lista.length>1?'s':''}.` : '');
+  box.innerHTML = lista.length ? lista.map(i=>cardImovel(i,sim)).join('')
+    : '<div class="compat-vazio">Nenhum imóvel cadastrado se encaixa nesta simulação. Ajuste a entrada, o valor ou o tipo.</div>';
+  window.__ultimaSimulacao.compat = lista;
+}
+
+function textoImoveis(){
+  const sim = window.__ultimaSimulacao;
+  if(!sim||!compatAtual.length) return '';
+  let t = 'IMÓVEIS QUE SE ENCAIXAM NA SUA SIMULAÇÃO — GREGÓRIO | MEU LAR IMOBILIÁRIA\n\n';
+  compatAtual.forEach(i=>{
+    t += `• ${i.codigo} — ${[i.bairro,i.cidade].filter(Boolean).join(', ')}\n  ${i.titulo}\n  ${i.situacao==='lancamento'?'A partir de ':''}${fmt(i.valor_venda)}`;
+    t += sim.modo==='pronto' ? ` | entrada necessária ${fmt(i.entNec)}\n\n` : ` | parcela est. ${i.nMax}x ${fmt(i.parcela)}\n\n`;
+  });
+  t += '⚠️ Valores sujeitos a análise de crédito e confirmação de disponibilidade.';
+  return t;
 }
 
 function montarTexto(){
@@ -414,8 +555,20 @@ $('#btnCopiar').addEventListener('click', ()=>{
   document.getElementById(id).addEventListener('input', calcular);
 });
 
+$('#compatTipo').addEventListener('change', renderCompat);
+$('#btnCopiarImoveis').addEventListener('click', ()=>{
+  const txt = textoImoveis();
+  if(!txt) return;
+  const area = $('#saida'); area.style.display='block'; area.value = txt; area.select();
+  navigator.clipboard?.writeText(txt).then(()=>{
+    $('#btnCopiarImoveis').textContent='✓ Copiado!';
+    setTimeout(()=>{$('#btnCopiarImoveis').textContent='📋 Copiar lista de imóveis p/ cliente';},1800);
+  }).catch(()=>{});
+});
+
 renderChips();
 calcular();
+carregarImoveisVenda();
 </script>
 </body>
 </html>
