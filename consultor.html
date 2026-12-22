@@ -842,10 +842,11 @@ function propCardHtml(r, cli, rank){
     </div>
 
     <ul class="reasons">${reasonsHtml(r, cli)}</ul>
+    <button class="btn-copiar-msg" data-idx="${rank-1}" style="margin-top:10px;padding:8px 14px;border:1px solid #F58220;background:#fff;color:#8A4B0F;border-radius:8px;cursor:pointer;font-weight:600;">📋 Copiar mensagem p/ cliente</button>
   </div>`;
 }
 
-function render(){
+function renderLanc(){
   const cli = coletarCliente();
   const area = document.getElementById('resultsArea');
   const pill = document.getElementById('countPill');
@@ -901,6 +902,7 @@ function render(){
   pill.innerHTML = `<b>${compativeisTotal}</b>&nbsp;de ${candidatos.length} imóveis na região/perfil escolhidos batem 100% com esse cliente`;
 
   const top3 = candidatos.slice(0,3);
+  ULTIMOS = top3;
   const resto = candidatos.slice(3);
   const restoOk = resto.filter(c=>(c.rendaOk?1:0)+(c.entradaOk?1:0)+(c.parcelaOk?1:0) >= 2);
   const naoIndicados = resto.filter(c=>(c.rendaOk?1:0)+(c.entradaOk?1:0)+(c.parcelaOk?1:0) < 2);
@@ -932,6 +934,97 @@ function render(){
   area.innerHTML = html;
 }
 
+/* =========================================================
+   MENSAGEM PARA O CLIENTE (lançamentos) + PRONTOS E TERRENOS
+   Só usa dados cadastrados no CRM; valores de parcela são estimativas.
+   ========================================================= */
+const ASSINATURA = '\n\nGREGÓRIO | MEU LAR IMOBILIÁRIA';
+const AVISO = '\n\n⚠️ Valores estimados, sujeitos à análise de crédito e à confirmação de disponibilidade.';
+let ULTIMOS = [];
+let OUTROS = [], outrosCarregado = false;
+const TIPO_LABEL = {casa:'Casa',apartamento:'Apartamento',terreno:'Terreno',area_urbana:'Terreno',area_rural:'Área rural',sitio:'Sítio',kitnet:'Kitnet',comercial:'Comercial',sala_comercial:'Sala comercial',galpao:'Galpão',fazenda:'Fazenda'};
+const ehTerreno = (t)=>['terreno','area_urbana','area_rural'].includes(t);
+
+function mensagemLancamento(r){
+  let t = `Olá! Separei uma opção de lançamento para você:\n\n🏢 *${r.empreendimento}*`;
+  if (r.unidade && r.unidade !== r.empreendimento) t += ` — ${r.unidade}`;
+  t += `\n📍 ${[r.bairro, r.cidade].filter(Boolean).join(', ')}`;
+  const car = [r.tipo, r.quartos ? r.quartos+' dorm.' : '', r.area ? r.area+'m²' : ''].filter(Boolean).join(' · ');
+  if (car) t += `\n🏠 ${car}`;
+  t += `\n🔧 ${r.faseObra}${r.previsaoEntrega ? ' · entrega prevista '+r.previsaoEntrega.slice(0,7).split('-').reverse().join('/') : ''}`;
+  t += `\n\n💰 Valor a partir de ${fmtR$(r.valorVenda)}`;
+  if (r.associativo) {
+    t += `\n• Sinal de ato: ${fmtR$(r.assoc.sinal)}`;
+    if (r.assoc.restanteAposBaloes > 0) t += `\n• Fluxo de obras: ${r.assoc.mesesFluxo}x de ${fmtR$(r.assoc.parcelaFluxoObras)}`;
+    if (r.assoc.totalBaloes > 0) t += `\n• Balões: ${r.assoc.numBaloes}x de ${fmtR$(r.assoc.valorBalao)}`;
+    t += `\n• Parcela estimada pós-chave: ${fmtR$(r.parcela)}`;
+  } else {
+    t += `\n• Entrada estimada: ${fmtR$(r.entradaLiquida)}`;
+    t += `\n• Parcela estimada: ${fmtR$(r.parcela)}`;
+  }
+  const sub = (r.subsidioCohapar||0) + (r.subsidioCaixa||0);
+  if (sub > 0) t += `\n• Subsídios considerados: ${fmtR$(sub)}`;
+  return t + AVISO + ASSINATURA;
+}
+
+function mensagemOutro(i, cli){
+  const terreno = ehTerreno(i.tipo);
+  let t = terreno ? 'Olá! Separei um terreno para você:\n\n' : 'Olá! Separei um imóvel pronto para você:\n\n';
+  t += `🏠 *${i.titulo || i.codigo}* (${i.codigo})\n📍 ${[i.bairro, i.cidade].filter(Boolean).join(', ')}`;
+  const car = [TIPO_LABEL[i.tipo] || i.tipo, (!terreno && i.quartos) ? i.quartos+' quartos' : '', i.area_total ? 'terreno '+i.area_total+'m²' : '', (!terreno && i.area_construida) ? 'área construída '+i.area_construida+'m²' : ''].filter(Boolean).join(' · ');
+  if (car) t += `\n📐 ${car}`;
+  t += `\n\n💰 Valor: ${fmtR$(i.valor_venda)}`;
+  if (i.aceita_financiamento === true) {
+    t += '\n✅ Aceita financiamento';
+    if (cli.renda > 0 && !terreno) {
+      const ent = i.valor_venda * ASSUMP.entradaPctConv;
+      const par = pmtPrice(i.valor_venda - ent, ASSUMP.taxaGenericaConv, ASSUMP.prazoMeses.conv);
+      t += `\n• Entrada estimada (20%): ${fmtR$(ent)}\n• Parcela estimada (360 meses): ${fmtR$(par)}`;
+    }
+  }
+  return t + AVISO + ASSINATURA;
+}
+
+function copiarTexto(txt, btn){
+  const rotulo = btn.dataset.rotulo || btn.textContent;
+  btn.dataset.rotulo = rotulo;
+  const ok = () => { btn.textContent = '✓ Copiado!'; setTimeout(()=>{ btn.textContent = rotulo; }, 1800); };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(ok).catch(()=>window.prompt('Copie a mensagem:', txt));
+  else window.prompt('Copie a mensagem:', txt);
+}
+
+async function carregarOutros(){
+  const { data, error } = await sb.from('imoveis')
+    .select('codigo,titulo,tipo,cidade,bairro,quartos,area_total,area_construida,valor_venda,aceita_financiamento,situacao')
+    .eq('finalidade','venda').eq('status','disponivel').neq('situacao','lancamento').gt('valor_venda',0)
+    .order('valor_venda');
+  OUTROS = error ? [] : (data||[]).map(i=>({...i, valor_venda:Number(i.valor_venda)}));
+  outrosCarregado = true;
+  renderOutros();
+}
+
+function renderOutros(){
+  let box = document.getElementById('outrosArea');
+  if (!box){ box = document.createElement('div'); box.id='outrosArea'; document.getElementById('resultsArea').after(box); }
+  if (!outrosCarregado){ box.innerHTML=''; return; }
+  const cli = coletarCliente();
+  const lista = OUTROS.filter(i => (cli.cidade==='qualquer' || i.cidade===cli.cidade));
+  const prontos = lista.filter(i=>!ehTerreno(i.tipo)), terrenos = lista.filter(i=>ehTerreno(i.tipo));
+  const e = (v)=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const linha = (i)=>`<div class="mini-row"><div class="name">${e(i.codigo)} — ${e(i.titulo)} · ${e([i.bairro,i.cidade].filter(Boolean).join(', '))}</div><div class="reason">${e(TIPO_LABEL[i.tipo]||i.tipo)}${i.area_total?' · '+e(i.area_total)+'m²':''}</div><div class="price">${fmtR$(i.valor_venda)}</div><button class="btn-copiar-msg" data-cod="${e(i.codigo)}" style="margin-left:8px;padding:6px 10px;border:1px solid #F58220;background:#fff;color:#8A4B0F;border-radius:8px;cursor:pointer;font-weight:600;">📋 Mensagem</button></div>`;
+  const bloco = (tit, arr)=> arr.length ? `<details class="more"><summary>${tit} (${arr.length})</summary><div class="inner">${arr.map(linha).join('')}</div></details>` : '';
+  box.innerHTML = `<div class="results-head" style="margin-top:24px"><h2>Imóveis prontos e terrenos</h2><p>Cadastrados no CRM${cli.cidade!=='qualquer'?' em '+e(cli.cidade):''}. Use "Mensagem" para copiar o texto para o cliente (só dados cadastrados).</p></div>`
+    + (bloco('🏠 Imóveis prontos', prontos) + bloco('🌳 Terrenos e áreas', terrenos) || '<div class="empty-state"><p>Nenhum imóvel pronto ou terreno cadastrado para essa região.</p></div>');
+}
+
+document.addEventListener('click', (ev)=>{
+  const b = ev.target.closest('.btn-copiar-msg'); if (!b) return;
+  if (b.dataset.idx !== undefined) { const r = ULTIMOS[+b.dataset.idx]; if (r) copiarTexto(mensagemLancamento(r), b); }
+  else { const i = OUTROS.find(x=>x.codigo===b.dataset.cod); if (i) copiarTexto(mensagemOutro(i, coletarCliente()), b); }
+});
+
+function render(){ renderLanc(); renderOutros(); }
+carregarOutros();
 carregarImoveis();
 </script>
 </body>
