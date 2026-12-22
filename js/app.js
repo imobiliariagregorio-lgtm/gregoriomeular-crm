@@ -7847,47 +7847,79 @@ document.addEventListener('click', async (e) => {
     loadEquipe();
   }
   if (e.target.dataset.action === 'usuario-criar-acesso') {
-    const senha = window.prompt('Senha inicial para este integrante (mínimo 6 caracteres).\nDeixe em branco se ele já tiver um login criado direto no Supabase com esse e-mail — o sistema só vai vincular.', '');
-    if (senha === null) return; // cancelou
-    if (senha && senha.length < 6) { toast('A senha precisa ter pelo menos 6 caracteres.', true); return; }
     const btn = e.target;
-    btn.disabled = true; btn.textContent = 'Criando...';
-    const { data, error } = await supabase.functions.invoke('criar-acesso-usuario', {
-      body: { usuarioId: e.target.dataset.id, email: e.target.dataset.email, senha },
+    const { usuarioId, email } = { usuarioId: btn.dataset.id, email: btn.dataset.email };
+    pedirSenhaModal({
+      titulo: 'Criar acesso',
+      texto: `Defina a senha inicial de ${email} (mínimo 6 caracteres). Deixe em branco se o login já existir no Supabase com esse e-mail — o sistema só vai vincular.`,
+      confirmar: false, obrigatoria: false, botao: 'Criar acesso',
+      aoConfirmar: async (senha) => {
+        const { data, error } = await supabase.functions.invoke('criar-acesso-usuario', { body: { usuarioId, email, senha } });
+        if (error || data?.error) {
+          let msg = data?.error;
+          if (!msg) { try { const corpo = await error.context?.json?.(); msg = corpo?.error; } catch { /* ignora */ } }
+          throw new Error(msg || error?.message || 'não foi possível criar o acesso.');
+        }
+        toast(data.acao === 'vinculado' ? 'Login existente vinculado com sucesso.' : 'Acesso criado com sucesso.');
+        loadEquipe();
+      },
     });
-    if (error || data?.error) {
-      let msg = data?.error;
-      if (!msg) { try { const corpo = await error.context?.json?.(); msg = corpo?.error; } catch { /* ignora */ } }
-      toast('Erro: ' + (msg || error?.message || 'não foi possível criar o acesso.'), true);
-      btn.disabled = false; btn.textContent = 'Criar acesso';
-      return;
-    }
-    toast(data.acao === 'vinculado' ? 'Login existente vinculado com sucesso.' : 'Acesso criado com sucesso.');
-    loadEquipe();
   }
   if (e.target.dataset.action === 'usuario-redefinir-senha') {
-    const novaSenha = window.prompt(`Nova senha para ${e.target.dataset.nome} (mínimo 6 caracteres):`, '');
-    if (novaSenha === null) return; // cancelou
-    if (novaSenha.length < 6) { toast('A senha precisa ter pelo menos 6 caracteres.', true); return; }
-    const confirmar = window.prompt('Digite a mesma senha de novo, para confirmar:', '');
-    if (confirmar === null) return;
-    if (confirmar !== novaSenha) { toast('As senhas digitadas não bateram. Tente de novo.', true); return; }
-    const btn = e.target;
-    btn.disabled = true; btn.textContent = 'Salvando...';
-    const { data, error } = await supabase.functions.invoke('redefinir-senha-usuario', {
-      body: { usuarioId: e.target.dataset.id, novaSenha },
+    const { id: usuarioId, nome } = e.target.dataset;
+    pedirSenhaModal({
+      titulo: 'Redefinir senha',
+      texto: `Nova senha para ${nome} (mínimo 6 caracteres):`,
+      confirmar: true, obrigatoria: true, botao: 'Redefinir senha',
+      aoConfirmar: async (novaSenha) => {
+        const { data, error } = await supabase.functions.invoke('redefinir-senha-usuario', { body: { usuarioId, novaSenha } });
+        if (error || data?.error) {
+          let msg = data?.error;
+          if (!msg) { try { const corpo = await error.context?.json?.(); msg = corpo?.error; } catch { /* ignora */ } }
+          throw new Error(msg || error?.message || 'não foi possível redefinir a senha.');
+        }
+        toast(`Senha de ${data.nome} redefinida com sucesso.`);
+      },
     });
-    if (error || data?.error) {
-      let msg = data?.error;
-      if (!msg) { try { const corpo = await error.context?.json?.(); msg = corpo?.error; } catch { /* ignora */ } }
-      toast('Erro: ' + (msg || error?.message || 'não foi possível redefinir a senha.'), true);
-      btn.disabled = false; btn.textContent = 'Redefinir senha';
-      return;
-    }
-    toast(`Senha de ${data.nome} redefinida com sucesso.`);
-    btn.disabled = false; btn.textContent = 'Redefinir senha';
   }
 });
+
+// Modal de senha (substitui window.prompt, que alguns navegadores/apps bloqueiam).
+function pedirSenhaModal({ titulo, texto, confirmar, obrigatoria, botao, aoConfirmar }) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  openModal(`
+    <h2>${esc(titulo)}</h2>
+    <form class="modal-form" id="senhaForm" autocomplete="off">
+      <p style="grid-column:1/-1;font-size:.9rem;">${esc(texto)}</p>
+      <div class="form-row full"><label>Senha</label><input type="password" id="sn-1" autocomplete="new-password"></div>
+      ${confirmar ? '<div class="form-row full"><label>Repita a senha</label><input type="password" id="sn-2" autocomplete="new-password"></div>' : ''}
+      <p id="sn-erro" style="grid-column:1/-1;color:#d93025;font-size:.85rem;display:none;"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="sn-cancelar">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="sn-ok">${esc(botao)}</button>
+      </div>
+    </form>
+  `);
+  const erro = $('#sn-erro');
+  const mostrarErro = (m) => { erro.textContent = m; erro.style.display = ''; };
+  $('#sn-cancelar').addEventListener('click', closeModal);
+  $('#sn-1').focus();
+  $('#senhaForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const senha = $('#sn-1').value;
+    if ((obrigatoria || senha) && senha.length < 6) { mostrarErro('A senha precisa ter pelo menos 6 caracteres.'); return; }
+    if (confirmar && senha !== $('#sn-2').value) { mostrarErro('As senhas digitadas não bateram.'); return; }
+    const ok = $('#sn-ok');
+    ok.disabled = true; ok.textContent = 'Salvando...';
+    try {
+      await aoConfirmar(senha);
+      closeModal();
+    } catch (err) {
+      mostrarErro('Erro: ' + err.message);
+      ok.disabled = false; ok.textContent = botao;
+    }
+  });
+}
 
 function bindUsuarioForm() {
   $('#cancelUsuario').addEventListener('click', closeModal);
