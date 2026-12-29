@@ -2501,7 +2501,7 @@ function atualizarContagemFiltroStatus() {
   if (!sel) return;
   const contagem = {};
   imoveisCache.forEach((im) => { const k = statusDoImovelParaFiltro(im.status); contagem[k] = (contagem[k] || 0) + 1; });
-  const rotulos = { disponivel: 'Ativo / Disponível', alugado: 'Alugado', inativo: 'Desativado', vendido: 'Vendido' };
+  const rotulos = { disponivel: 'Ativo / Disponível', alugado: 'Alugado', inativo: 'Inativo', vendido: 'Vendido' };
   Array.from(sel.options).forEach((opt) => {
     if (opt.value) opt.textContent = `${rotulos[opt.value]} (${contagem[opt.value] || 0})`;
     else opt.textContent = `Todas as situações (${imoveisCache.length})`;
@@ -2559,6 +2559,7 @@ function renderImoveisTable() {
   const corretorFiltro = $('#imoveisFiltroCorretor')?.value || '';
   const parceiroFiltro = $('#imoveisFiltroParceiro')?.value || '';
   const exclusFiltro = $('#imoveisFiltroExclusividade')?.value || '';
+  const finalidadeFiltro = $('#imoveisFiltroFinalidade')?.value || '';
   $$('.destaque-chip').forEach((btn) => btn.classList.toggle('is-ativo', nivelFiltro === btn.dataset.nivel));
   atualizarContagemFiltroStatus();
 
@@ -2568,6 +2569,7 @@ function renderImoveisTable() {
   if (statusFiltro) filtrados = filtrados.filter((im) => statusDoImovelParaFiltro(im.status) === statusFiltro);
   if (tipoFiltro) filtrados = filtrados.filter((im) => im.tipo === tipoFiltro);
   if (corretorFiltro) filtrados = filtrados.filter((im) => im.corretor_responsavel_id === corretorFiltro);
+  if (finalidadeFiltro) filtrados = filtrados.filter((im) => im.finalidade === finalidadeFiltro || im.finalidade === 'venda_locacao');
   if (exclusFiltro === '__com__') filtrados = filtrados.filter((im) => im.exclusividade === true);
   else if (exclusFiltro === '__sem__') filtrados = filtrados.filter((im) => !im.exclusividade);
   else if (exclusFiltro === '__vencendo__') filtrados = filtrados.filter((im) => im.exclusividade === true && diasExclusividade(im) !== null && diasExclusividade(im) <= 30);
@@ -2705,6 +2707,7 @@ $('#imoveisFiltroPortal').addEventListener('change', () => { imoveisPagina = 1; 
 $('#imoveisFiltroEntrega')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 $('#imoveisFiltroCorretor')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 $('#imoveisFiltroParceiro')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
+$('#imoveisFiltroFinalidade')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 $('#imoveisFiltroExclusividade')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 
 // Gera latitude/longitude em lote para imóveis que já têm CEP mas ainda não têm coordenadas.
