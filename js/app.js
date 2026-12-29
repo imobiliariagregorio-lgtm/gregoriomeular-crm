@@ -3574,7 +3574,16 @@ async function imovelForm(im = {}) {
         <label class="check-row"><input type="checkbox" id="im-destaque" ${im.destaque ? 'checked' : ''}> Destaque no site</label>
         <label class="check-row"><input type="checkbox" id="im-publicado" ${im.publicado !== false ? 'checked' : ''}> Publicado no site</label>
         <label class="check-row"><input type="checkbox" id="im-exclusividade" ${im.exclusividade ? 'checked' : ''}> 🔒 Exclusividade</label>
-        <label class="check-row" id="im-exclusividade-ate-wrap" ${im.exclusividade ? '' : 'hidden'}>Exclusividade até <input type="date" id="im-exclusividade-ate" value="${im.exclusividade_ate || ''}"></label>
+        <span class="check-row" id="im-exclusividade-ate-wrap" ${im.exclusividade ? '' : 'hidden'} style="gap:8px;flex-wrap:wrap">
+          Início <input type="date" id="im-exclusividade-inicio" value="${new Date().toISOString().slice(0, 10)}">
+          Prazo <select id="im-exclusividade-prazo">
+            <option value="">${im.exclusividade_ate ? 'Manter data atual' : 'Escolha…'}</option>
+            <option value="60">60 dias</option>
+            <option value="90">90 dias</option>
+            <option value="180">180 dias</option>
+          </select>
+          Até <input type="date" id="im-exclusividade-ate" value="${im.exclusividade_ate || ''}">
+        </span>
       </div>
       <div class="form-row full">
         <label>Espelhar para portais externos (feed XML)${souGestaoPortais ? '' : ' <span style="font-weight:400;color:var(--gray-text);">— somente gerente/admin podem alterar</span>'}</label>
@@ -4195,6 +4204,16 @@ function bindDesativarImovelForm() {
 
 function bindImovelForm(im = {}) {
   $('#im-exclusividade')?.addEventListener('change', (e) => { $('#im-exclusividade-ate-wrap').hidden = !e.target.checked; });
+  // Prazo 60/90/180 dias a partir da data de início calcula o "até"; a data continua editável à mão.
+  const calcExclusividadeAte = () => {
+    const dias = Number($('#im-exclusividade-prazo')?.value);
+    const ini = $('#im-exclusividade-inicio')?.value;
+    if (!dias || !ini) return;
+    const d = new Date(ini + 'T00:00:00'); d.setDate(d.getDate() + dias);
+    $('#im-exclusividade-ate').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  $('#im-exclusividade-prazo')?.addEventListener('change', calcExclusividadeAte);
+  $('#im-exclusividade-inicio')?.addEventListener('change', calcExclusividadeAte);
   $('#cancelImovel').addEventListener('click', closeModal);
 
   // CEP -> endereço (ViaCEP, com BrasilAPI de reserva) e coordenadas.
