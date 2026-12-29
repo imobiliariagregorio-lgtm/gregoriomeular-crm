@@ -525,6 +525,9 @@ select.status-select{background:var(--navy-800);color:var(--white);border:1px so
 .alerta-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-radius:8px;background:var(--navy-800);border-left:4px solid #e0555f;margin-bottom:8px;}
 .alerta-item.alerta-ok{border-left-color:#4caf7d;}
 .alerta-item.alerta-atencao{border-left-color:#ffb648;}
+.alerta-item.alerta-critico{border-left-color:#dc2626;background:rgba(220,38,38,.18);}
+.alerta-item.alerta-critico .alerta-texto strong{color:#ff6b6b;}
+.alerta-item.alerta-critico.alerta-clicavel{border-left:4px solid #dc2626;}
 .alerta-texto{font-size:.85rem;color:var(--white);}
 .alerta-texto strong{color:var(--orange-light);}
 .alerta-item.alerta-ok .alerta-texto strong{color:#4caf7d;}

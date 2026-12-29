@@ -623,7 +623,7 @@ async function carregarPainelExecutivoLocacao() {
       .eq('contratos.tipo', 'locacao')
       .not('data_pagamento', 'is', null)
       .gte('referencia', inicioMesAnteriorIso),
-    supabase.from('imoveis').select('id,status,finalidade'),
+    supabase.from('imoveis').select('id,status,finalidade,exclusividade,exclusividade_ate'),
     supabase.from('leads').select('id,nome,status,criado_em,usuarios(nome:nome_exibicao)').in('status', ['novo', 'tentativa_1', 'tentativa_2', 'tentativa_3']).lt('criado_em', new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()).order('criado_em', { ascending: true }),
     supabase.from('imoveis').select('id,titulo,fotos').eq('status', 'disponivel'),
     // Imóveis que deveriam estar no feed do Imovelweb (mesmo filtro usado pela Netlify Function
@@ -698,7 +698,12 @@ async function carregarPainelExecutivoLocacao() {
   await anexaUltimaInteracao(candidatosParados);
   const leadsParadosReais = candidatosParados.filter(leadParado);
 
+  const hojeZero = new Date(); hojeZero.setHours(0, 0, 0, 0);
+  const exclusividadesVencidas = (imoveisTodos || []).filter((im) => ['disponivel', 'reservado'].includes(im.status) && im.exclusividade === true && im.exclusividade_ate && new Date(im.exclusividade_ate + 'T00:00:00') < hojeZero);
+  idsExclusividadeVencida = new Set(exclusividadesVencidas.map((im) => im.id));
+
   renderPainelAlertas({
+    exclusividadesVencidas,
     contratosSemDiaRepasse: locacaoAtivos.filter((c) => !c.dia_repasse),
     leadsParados: leadsParadosReais,
     imoveisSemFoto: (imoveisSemFoto || []).filter((im) => !im.fotos || im.fotos.length === 0),
@@ -735,12 +740,18 @@ function diagnosticarImoveisFeedImovelweb(imoveis) {
   return problemas;
 }
 
-function renderPainelAlertas({ contratosSemDiaRepasse, leadsParados, imoveisSemFoto, recebimentosAtraso, repassesAtraso, imoveisProblemaFeed, erroExtra }) {
+function renderPainelAlertas({ exclusividadesVencidas = [], contratosSemDiaRepasse, leadsParados, imoveisSemFoto, recebimentosAtraso, repassesAtraso, imoveisProblemaFeed, erroExtra }) {
   const wrap = $('#painelAlertas');
   if (!wrap) return;
   if (erroExtra) console.error('Erro ao carregar alertas operacionais:', erroExtra);
 
   const itens = [
+    {
+      qtd: exclusividadesVencidas.length,
+      texto: `<strong>${exclusividadesVencidas.length}</strong> imóve${exclusividadesVencidas.length === 1 ? 'l' : 'is'} com contrato de exclusividade VENCIDO — renovar o contrato com o proprietário.`,
+      nivel: 'critico',
+      tipo: 'exclusividade_vencida',
+    },
     {
       qtd: recebimentosAtraso.length,
       texto: `<strong>${recebimentosAtraso.length}</strong> recebimento${recebimentosAtraso.length === 1 ? '' : 's'} de aluguel em atraso com inquilino${recebimentosAtraso.length === 1 ? '' : 's'}.`,
@@ -779,8 +790,13 @@ function renderPainelAlertas({ contratosSemDiaRepasse, leadsParados, imoveisSemF
     },
   ];
 
+  let okMostrado = false;
   wrap.innerHTML = itens.map((it) => {
-    if (it.qtd === 0) return `<div class="alerta-item alerta-ok"><span class="alerta-texto">✅ Tudo certo por aqui.</span></div>`;
+    if (it.qtd === 0) {
+      if (okMostrado) return '';
+      okMostrado = true;
+      return `<div class="alerta-item alerta-ok"><span class="alerta-texto">✅ Tudo certo por aqui.</span></div>`;
+    }
     return `
       <button type="button" class="alerta-item alerta-${it.nivel} alerta-clicavel" data-action="ir-alerta" data-tipo="${it.tipo}">
         <span class="alerta-texto">${it.texto}</span>
@@ -796,6 +812,8 @@ let filtroContratosSemRepasse = false;
 let filtroLeadsParados = false;
 let filtroImoveisSemFoto = false;
 let filtroImoveisFeed = false;
+let filtroExclusividadeVencida = false;
+let idsExclusividadeVencida = new Set();
 let filtroCobrancasAtraso = false;
 let filtroRepassesAtraso = false;
 let filtroDiaRepasse = '';
@@ -810,6 +828,7 @@ function limparFiltrosAlerta() {
   filtroLeadsParados = false;
   filtroImoveisSemFoto = false;
   filtroImoveisFeed = false;
+  filtroExclusividadeVencida = false;
   filtroCobrancasAtraso = false;
   filtroRepassesAtraso = false;
 }
@@ -823,6 +842,7 @@ document.addEventListener('click', async (e) => {
     if (tipo === 'contratos_repasse') { filtroContratosSemRepasse = true; navigateTo('contratos'); await loadContratos(); bannerId = 'contratosAlertaBanner'; }
     if (tipo === 'leads_parados') { filtroLeadsParados = true; navigateTo('leads'); await loadLeads(); bannerId = 'leadsAlertaBanner'; }
     if (tipo === 'imoveis_sem_foto') { filtroImoveisSemFoto = true; navigateTo('imoveis'); await loadImoveis(); bannerId = 'imoveisAlertaBanner'; }
+    if (tipo === 'exclusividade_vencida') { filtroExclusividadeVencida = true; navigateTo('imoveis'); await loadImoveis(); bannerId = 'imoveisAlertaBanner'; }
     if (tipo === 'imoveis_feed') { filtroImoveisFeed = true; navigateTo('imoveis'); await loadImoveis(); bannerId = 'imoveisAlertaBanner'; }
     if (tipo === 'recebimentos_atraso') { filtroCobrancasAtraso = true; navigateTo('financeiro'); $('.financeiro-tab[data-financeiro-tab="locacoes"]')?.click(); await loadCobrancas(); bannerId = 'cobrancasAlertaBanner'; }
     if (tipo === 'repasses_atraso') { filtroRepassesAtraso = true; navigateTo('financeiro'); $('.financeiro-tab[data-financeiro-tab="repasses"]')?.click(); await loadRepasses(); bannerId = 'repassesAlertaBanner'; }
@@ -2564,12 +2584,17 @@ function renderImoveisTable() {
   if (filtroImoveisFeed) {
     filtrados = filtrados.filter((im) => idsImoveisFeedProblema.includes(im.id));
   }
+  if (filtroExclusividadeVencida) {
+    filtrados = filtrados.filter((im) => ['disponivel', 'reservado'].includes(im.status) && im.exclusividade === true && diasExclusividade(im) !== null && diasExclusividade(im) < 0);
+  }
 
   const bannerFotos = $('#imoveisAlertaBanner');
   if (bannerFotos) {
-    bannerFotos.hidden = !filtroImoveisSemFoto && !filtroImoveisFeed;
+    bannerFotos.hidden = !filtroImoveisSemFoto && !filtroImoveisFeed && !filtroExclusividadeVencida;
     if (filtroImoveisSemFoto) {
       bannerFotos.innerHTML = `<span>🔔 Mostrando <strong>${filtrados.length}</strong> imóve${filtrados.length === 1 ? 'l' : 'is'} disponíve${filtrados.length === 1 ? 'l' : 'is'} sem foto.</span><button type="button" class="btn btn-ghost btn-sm" data-action="limpar-filtro-alerta" data-tela="imoveis">Limpar filtro</button>`;
+    } else if (filtroExclusividadeVencida) {
+      bannerFotos.innerHTML = `<span>🔔 Mostrando <strong>${filtrados.length}</strong> imóve${filtrados.length === 1 ? 'l' : 'is'} com exclusividade vencida — renove o contrato com o proprietário.</span><button type="button" class="btn btn-ghost btn-sm" data-action="limpar-filtro-alerta" data-tela="imoveis">Limpar filtro</button>`;
     } else if (filtroImoveisFeed) {
       bannerFotos.innerHTML = `<span>🔔 Mostrando <strong>${filtrados.length}</strong> imóve${filtrados.length === 1 ? 'l' : 'is'} com problema no feed do Imovelweb.</span><button type="button" class="btn btn-ghost btn-sm" data-action="limpar-filtro-alerta" data-tela="imoveis">Limpar filtro</button>`;
     }
@@ -2647,6 +2672,7 @@ function renderImoveisTable() {
             </div>
             <div class="imovel-card-actions">
               <button class="btn btn-ghost btn-sm" data-action="imovel-ficha" data-id="${im.id}">📋 Ficha</button>
+              ${im.exclusividade === true && diasExclusividade(im) !== null && diasExclusividade(im) <= 30 ? `<button class="btn btn-sm" style="background:${diasExclusividade(im) < 0 ? '#dc2626' : '#F58220'};color:#fff" data-action="imovel-renovar-exclusividade" data-id="${im.id}">🔄 Renovar exclusividade</button>` : ''}
               <button class="btn btn-ghost btn-sm" data-action="imovel-edit" data-id="${im.id}">Editar</button>
               <button class="btn btn-ghost btn-sm" data-action="imovel-duplicar" data-id="${im.id}">Duplicar</button>
               ${acoesStatus}
@@ -3681,6 +3707,42 @@ document.addEventListener('click', async (e) => {
     if (error) { toast('Não foi possível atualizar.', true); return; }
     toast('Imóvel marcado como alugado e removido do site.');
     loadImoveis();
+  }
+  if (e.target.dataset.action === 'imovel-renovar-exclusividade') {
+    const im = imoveisCache.find((x) => x.id === e.target.dataset.id);
+    if (!im) return;
+    openModal(`
+      <h2>Renovar exclusividade</h2>
+      <p style="margin:0 0 12px">${escapeHtml(im.codigo || '')} — ${escapeHtml(im.titulo || '')}<br><small>${textoExclusividade(im)}${im.exclusividade_ate ? ' · fim em ' + new Date(im.exclusividade_ate + 'T00:00:00').toLocaleDateString('pt-BR') : ''}</small></p>
+      <form class="modal-form" id="renovarExclusividadeForm">
+        <div class="form-row"><label>Início da nova exclusividade</label><input type="date" id="rx-inicio" value="${new Date().toISOString().slice(0, 10)}" required></div>
+        <div class="form-row"><label>Prazo</label>
+          <select id="rx-prazo" required><option value="60">60 dias</option><option value="90">90 dias</option><option value="180" selected>180 dias</option></select></div>
+        <div class="form-row full"><small id="rx-resumo"></small></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="rx-cancelar">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Renovar</button>
+        </div>
+      </form>`);
+    const calc = () => {
+      const d = new Date($('#rx-inicio').value + 'T00:00:00'); d.setDate(d.getDate() + Number($('#rx-prazo').value));
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      $('#rx-resumo').textContent = `Nova data final: ${d.toLocaleDateString('pt-BR')}`;
+      return iso;
+    };
+    calc();
+    $('#rx-inicio').addEventListener('change', calc);
+    $('#rx-prazo').addEventListener('change', calc);
+    $('#rx-cancelar').addEventListener('click', closeModal);
+    $('#renovarExclusividadeForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const { error } = await supabase.from('imoveis').update({ exclusividade: true, exclusividade_ate: calc() }).eq('id', im.id);
+      if (error) { toast('Não foi possível renovar.', true); return; }
+      toast('Exclusividade renovada.');
+      closeModal();
+      loadImoveis();
+    });
+    return;
   }
   if (e.target.dataset.action === 'imovel-desativar') {
     openModal(desativarImovelForm(e.target.dataset.id));
