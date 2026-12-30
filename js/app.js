@@ -1610,16 +1610,35 @@ document.addEventListener('change', async (e) => {
 // "Última interação": há quantos dias o cliente teve contato registrado (mensagem
 // recebida/enviada ou anotação). Vem da view leads_ultima_interacao, que já ignora
 // as notas automáticas da roleta ("Lead repassado automaticamente...").
+// Cache curto (3 min) da última interação por lead: evita refazer as consultas
+// em lote toda vez que o usuário volta para Leads/Funil. Zerado ao registrar
+// uma nova interação (invalidaCacheUltimaInteracao).
+const ULTIMA_INTERACAO_TTL_MS = 3 * 60 * 1000;
+const cacheUltimaInteracao = new Map(); // lead_id -> { valor, em }
+function invalidaCacheUltimaInteracao() { cacheUltimaInteracao.clear(); }
+
 async function anexaUltimaInteracao(leads) {
   if (!leads.length) return;
-  const ids = leads.map((l) => l.id);
+  const agora = Date.now();
+  const faltando = [];
+  leads.forEach((l) => {
+    const c = cacheUltimaInteracao.get(l.id);
+    if (c && agora - c.em < ULTIMA_INTERACAO_TTL_MS) l.ultima_interacao_em = c.valor;
+    else faltando.push(l.id);
+  });
+  if (!faltando.length) return;
   const lotes = [];
-  for (let i = 0; i < ids.length; i += 150) lotes.push(ids.slice(i, i + 150));
+  for (let i = 0; i < faltando.length; i += 150) lotes.push(faltando.slice(i, i + 150));
   const respostas = await Promise.all(lotes.map((lote) =>
     supabase.from('leads_ultima_interacao').select('lead_id, ultima_interacao_em').in('lead_id', lote)));
   const mapa = new Map();
   respostas.forEach(({ data }) => (data || []).forEach((r) => mapa.set(r.lead_id, r.ultima_interacao_em)));
-  leads.forEach((l) => { l.ultima_interacao_em = mapa.get(l.id) || null; });
+  const falhou = respostas.some((r) => r.error);
+  leads.forEach((l) => {
+    if (!faltando.includes(l.id)) return;
+    l.ultima_interacao_em = mapa.get(l.id) || null;
+    if (!falhou) cacheUltimaInteracao.set(l.id, { valor: l.ultima_interacao_em, em: agora });
+  });
 }
 
 // Lead parado: ainda no começo do funil e sem interação há mais de 5 dias
@@ -1873,6 +1892,7 @@ document.addEventListener('click', async (e) => {
       });
       if (error) { toast('Não foi possível salvar a anotação.', true); console.error(error); return; }
       $('#int-mensagem').value = '';
+      invalidaCacheUltimaInteracao();
       carregarInteracoesLead(l.id);
       // Registrar uma interação também conta como "editar" o lead — some pra cabeçalho.
       const agoraInteracao = new Date().toISOString();
