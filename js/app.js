@@ -2492,14 +2492,18 @@ function renderResumoDestaque() {
 
 async function loadImoveis() {
   const wrap = $('#imoveisCards');
-  const [{ data, error }, { data: usuariosFiltro }] = await Promise.all([
+  const [{ data, error }, { data: usuariosFiltro }, { data: ocupacoes }] = await Promise.all([
     supabase
       .from('imoveis')
       .select('*, corretor:usuarios!corretor_responsavel_id(id,nome:nome_exibicao)')
       .order('criado_em', { ascending: false }),
     supabase.from('usuarios').select('id,nome:nome_exibicao').order('nome'),
+    // Situação de ocupação fica em tabela própria (só equipe logada) — nunca em imoveis, que o site público lê.
+    supabase.from('imoveis_ocupacao').select('imovel_id,ocupacao,fim_contrato,obs_visita'),
   ]);
   if (error) { wrap.innerHTML = `<p class="empty-state">Erro ao carregar imóveis.</p>`; console.error(error); return; }
+  const ocupPorImovel = new Map((ocupacoes || []).map((o) => [o.imovel_id, o]));
+  (data || []).forEach((im) => { im.ocup = ocupPorImovel.get(im.id) || null; });
   imoveisUsuariosFiltro = usuariosFiltro || [];
   imoveisCache = (data || []).filter((im) => !(souCorretor && im.status === 'alugado')).slice().sort((a, b) => {
     const pa = IMOVEL_STATUS_PRIORIDADE[a.status] ?? 1.5;
@@ -2565,6 +2569,20 @@ function textoExclusividade(im) {
   return `🔒 Exclusividade: ${d} dia${d === 1 ? '' : 's'} restante${d === 1 ? '' : 's'}`;
 }
 
+// Ocupação (só imóveis à venda): livre / locado / ocupado pelo proprietário. Interno do CRM.
+const OCUPACAO_LABEL = { livre: '🔑 Livre (desocupado)', locado: '🏠 Locado', proprietario: '👤 Ocupado pelo proprietário', desconhecido: '❔ Ocupação não informada' };
+function imovelEhVenda(im) { return im.finalidade === 'venda' || im.finalidade === 'venda_locacao'; }
+function ocupacaoDoImovel(im) { return im.ocup?.ocupacao || 'desconhecido'; }
+function badgeOcupacaoImovel(im) {
+  if (!imovelEhVenda(im) || im.situacao === 'lancamento') return '';
+  const o = ocupacaoDoImovel(im);
+  const cores = { livre: 'background:#dcfce7;color:#166534', locado: 'background:#fee2e2;color:#b91c1c', proprietario: 'background:#dbeafe;color:#1e40af', desconhecido: 'background:#e5e7eb;color:#4B5563' };
+  let txt = OCUPACAO_LABEL[o];
+  if (o === 'locado' && im.ocup?.fim_contrato) txt += ' até ' + new Date(im.ocup.fim_contrato + 'T12:00:00').toLocaleDateString('pt-BR');
+  const dica = im.ocup?.obs_visita ? ` title="${escapeHtml(im.ocup.obs_visita)}"` : '';
+  return `<span style="${cores[o]};padding:2px 8px;border-radius:999px;font-weight:700"${dica}>${txt}</span>`;
+}
+
 function renderImoveisTable() {
   const wrap = $('#imoveisCards');
   renderResumoDestaque();
@@ -2580,6 +2598,7 @@ function renderImoveisTable() {
   const parceiroFiltro = $('#imoveisFiltroParceiro')?.value || '';
   const exclusFiltro = $('#imoveisFiltroExclusividade')?.value || '';
   const finalidadeFiltro = $('#imoveisFiltroFinalidade')?.value || '';
+  const ocupacaoFiltro = $('#imoveisFiltroOcupacao')?.value || '';
   $$('.destaque-chip').forEach((btn) => btn.classList.toggle('is-ativo', nivelFiltro === btn.dataset.nivel));
   atualizarContagemFiltroStatus();
 
@@ -2590,6 +2609,7 @@ function renderImoveisTable() {
   if (tipoFiltro) filtrados = filtrados.filter((im) => im.tipo === tipoFiltro);
   if (corretorFiltro) filtrados = filtrados.filter((im) => im.corretor_responsavel_id === corretorFiltro);
   if (finalidadeFiltro) filtrados = filtrados.filter((im) => im.finalidade === finalidadeFiltro || im.finalidade === 'venda_locacao');
+  if (ocupacaoFiltro) filtrados = filtrados.filter((im) => imovelEhVenda(im) && im.situacao !== 'lancamento' && ocupacaoDoImovel(im) === ocupacaoFiltro);
   if (exclusFiltro === '__com__') filtrados = filtrados.filter((im) => im.exclusividade === true);
   else if (exclusFiltro === '__sem__') filtrados = filtrados.filter((im) => !im.exclusividade);
   else if (exclusFiltro === '__vencendo__') filtrados = filtrados.filter((im) => im.exclusividade === true && diasExclusividade(im) !== null && diasExclusividade(im) <= 30);
@@ -2639,10 +2659,12 @@ function renderImoveisTable() {
     const badges = [];
     if (im.quartos) badges.push(`${im.quartos} dorm.`);
     if (im.vagas_garagem) badges.push(`${im.vagas_garagem} vaga${im.vagas_garagem > 1 ? 's' : ''}`);
+    const bOcup = badgeOcupacaoImovel(im);
+    if (bOcup) badges.unshift(bOcup);
     if (im.exclusividade === true) {
       const dEx = diasExclusividade(im);
       const corEx = dEx !== null && dEx < 0 ? 'background:#fee2e2;color:#b91c1c' : dEx !== null && dEx <= 30 ? 'background:#fef3c7;color:#b45309' : 'background:#F58220;color:#fff';
-      badges.unshift(`<span style="${corEx};padding:2px 8px;border-radius:999px;font-weight:600" title="${im.exclusividade_ate ? 'Até ' + new Date(im.exclusividade_ate + 'T00:00:00').toLocaleDateString('pt-BR') : 'Prazo não informado'}">${textoExclusividade(im)}</span>`);
+      badges.splice(bOcup ? 1 : 0, 0, `<span style="${corEx};padding:2px 8px;border-radius:999px;font-weight:600" title="${im.exclusividade_ate ? 'Até ' + new Date(im.exclusividade_ate + 'T00:00:00').toLocaleDateString('pt-BR') : 'Prazo não informado'}">${textoExclusividade(im)}</span>`);
     }
     if (im.mobiliado === true) badges.push('Mobiliado');
     if (im.aceita_pets === true) badges.push('Aceita pets');
@@ -2728,6 +2750,7 @@ $('#imoveisFiltroEntrega')?.addEventListener('change', () => { imoveisPagina = 1
 $('#imoveisFiltroCorretor')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 $('#imoveisFiltroParceiro')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 $('#imoveisFiltroFinalidade')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
+$('#imoveisFiltroOcupacao')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 $('#imoveisFiltroExclusividade')?.addEventListener('change', () => { imoveisPagina = 1; renderImoveisTable(); });
 
 // Gera latitude/longitude em lote para imóveis que já têm CEP mas ainda não têm coordenadas.
@@ -3457,12 +3480,14 @@ function gerarXmlChavesNaMao(imoveis) {
 }
 
 async function imovelForm(im = {}) {
-  const [{ data: corretores }, { data: pessoas }, { data: obsInternaRow }] = await Promise.all([
+  const [{ data: corretores }, { data: pessoas }, { data: obsInternaRow }, { data: ocupRow }] = await Promise.all([
     supabase.from('usuarios').select('id,nome:nome_exibicao,ativo').order('nome'),
     supabase.from('pessoas').select('id,nome,telefone').order('nome'),
     // Observação interna fica em tabela própria (só equipe logada) — nunca em imoveis, que o site público lê com select('*').
     im.id ? supabase.from('imoveis_observacao_interna').select('texto').eq('imovel_id', im.id).maybeSingle() : Promise.resolve({ data: null }),
+    im.id ? supabase.from('imoveis_ocupacao').select('*').eq('imovel_id', im.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  const ocupForm = ocupRow || {};
   const obsInterna = obsInternaRow?.texto || '';
 
   // Imóvel novo não marca nenhum portal por padrão — corretor escolhe manualmente na hora de cadastrar.
@@ -3575,6 +3600,15 @@ async function imovelForm(im = {}) {
         <textarea id="im-descricao" rows="3">${im.descricao || ''}</textarea>
       </div>
       <div class="form-row full"><label>Pontos fortes (destaques de marketing)</label><textarea id="im-pontos-fortes" rows="3" placeholder="Ex: Sala com pé-direito duplo, piscina exclusiva, acabamento em granito...">${im.pontos_fortes || ''}</textarea></div>
+      <div class="form-row full" id="im-ocup-wrap" style="border:1px solid #F58220;border-radius:10px;padding:10px;gap:8px;flex-wrap:wrap">
+        <label style="width:100%"><strong>🔑 Ocupação do imóvel (só para imóveis à venda — interno, não aparece no site)</strong></label>
+        <select id="im-ocupacao">
+          ${[['desconhecido', 'Não informado'], ['livre', 'Livre (desocupado)'], ['locado', 'Locado'], ['proprietario', 'Ocupado pelo proprietário']].map(([v, t]) => `<option value="${v}" ${(ocupForm.ocupacao || 'desconhecido') === v ? 'selected' : ''}>${t}</option>`).join('')}
+        </select>
+        <span id="im-ocup-fim-wrap" ${ocupForm.ocupacao === 'locado' ? '' : 'hidden'}>Fim do contrato <input type="date" id="im-ocup-fim" value="${ocupForm.fim_contrato || ''}"></span>
+        <input type="text" id="im-ocup-obs" style="flex:1;min-width:220px" maxlength="300" placeholder="Obs. p/ visita (ex: visita combinada com a Administração, chaves no escritório). Não colocar contato do inquilino" value="${String(ocupForm.obs_visita || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">
+        ${ocupForm.origem === 'contrato' ? '<small style="width:100%;color:#4B5563">Preenchido automaticamente pelo contrato de locação ativo.</small>' : ''}
+      </div>
       <div class="form-row full"><label>Observação interna (só a equipe vê — não aparece no site nem nos portais)</label><textarea id="im-obs-interna" rows="2" placeholder="Ex: Valor fechado, o que está incluso no aluguel, combinados com o proprietário...">${String(obsInterna).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</textarea></div>
       <div class="form-row full"><label>Características (separe por vírgula)</label><input id="im-caracteristicas" value="${(im.caracteristicas || []).join(', ')}" placeholder="Ex: Portão eletrônico, Churrasqueira, Piscina"></div>
       <div class="form-row full"><label>Cômodos (separe por vírgula)</label><input id="im-comodos" value="${(im.comodos || []).join(', ')}" placeholder="Ex: Área de serviço, Cozinha, Mezanino"></div>
@@ -3916,11 +3950,13 @@ function imagemParaDataUrl(url) {
 
 // FICHA INTERNA DO IMÓVEL: dados do imóvel + proprietário (com contatos) + contratos
 async function abrirFichaImovel(id) {
-  const [{ data: im, error }, { data: contratos }] = await Promise.all([
+  const [{ data: im, error }, { data: contratos }, { data: ocupRow }] = await Promise.all([
     supabase.from('imoveis').select('*, proprietario:pessoas!proprietario_id(id,nome,telefone,whatsapp,email,cpf_cnpj,endereco,bairro,cidade,estado), corretor:usuarios!corretor_responsavel_id(nome,telefone)').eq('id', id).single(),
-    supabase.from('contratos').select('id,tipo,status,valor,data_inicio,data_fim,comprador_locatario:pessoas!comprador_locatario_id(nome,telefone)').eq('imovel_id', id).order('data_inicio', { ascending: false })
+    supabase.from('contratos').select('id,tipo,status,valor,data_inicio,data_fim,comprador_locatario:pessoas!comprador_locatario_id(nome,telefone)').eq('imovel_id', id).order('data_inicio', { ascending: false }),
+    supabase.from('imoveis_ocupacao').select('ocupacao,fim_contrato,obs_visita').eq('imovel_id', id).maybeSingle()
   ]);
   if (error || !im) { toast('Não foi possível abrir a ficha.', true); return; }
+  im.ocup = ocupRow || null;
   const e = (v) => escapeHtml(String(v ?? ''));
   const dig = (t) => String(t || '').replace(/\D/g, '');
   const wa = (t) => { const d = dig(t); return d ? 'https://wa.me/' + (d.length <= 11 ? '55' + d : d) : ''; };
@@ -3942,6 +3978,12 @@ async function abrirFichaImovel(id) {
           <div class="ficha-end">${e(endereco)}</div>
         </div>
       </div>
+      ${imovelEhVenda(im) ? `<div class="ficha-bloco">
+        <h4>Ocupação do imóvel (visita)</h4>
+        <div style="font-size:1.05rem;margin-bottom:6px">${badgeOcupacaoImovel({ ...im, situacao: 'pronto' })}</div>
+        ${im.ocup?.obs_visita ? `<p style="margin:4px 0">${e(im.ocup.obs_visita)}</p>` : ''}
+        ${ocupacaoDoImovel(im) === 'desconhecido' ? '<p class="muted">Confirme com o proprietário e registre em Editar imóvel.</p>' : ''}
+      </div>` : ''}
       <div class="ficha-bloco ficha-prop">
         <h4>Proprietário</h4>
         ${pr ? `
@@ -4288,6 +4330,7 @@ function bindDesativarImovelForm() {
 }
 
 function bindImovelForm(im = {}) {
+  $('#im-ocupacao')?.addEventListener('change', (e) => { $('#im-ocup-fim-wrap').hidden = e.target.value !== 'locado'; });
   $('#im-exclusividade')?.addEventListener('change', (e) => { $('#im-exclusividade-ate-wrap').hidden = !e.target.checked; });
   // Prazo 60/90/180 dias a partir da data de início calcula o "até"; a data continua editável à mão.
   const calcExclusividadeAte = () => {
@@ -4764,6 +4807,17 @@ function bindImovelForm(im = {}) {
       const { error: errObs } = await supabase.from('imoveis_observacao_interna')
         .upsert({ imovel_id: imovelIdObs, texto: textoObs || null, atualizado_em: new Date().toISOString(), atualizado_por: currentUsuario?.id || null }, { onConflict: 'imovel_id' });
       if (errObs) { toast('Imóvel salvo, mas a observação interna não foi salva: ' + errObs.message, true); console.error(errObs); }
+    }
+    // Ocupação (tabela privada, só equipe)
+    const ocupSel = $('#im-ocupacao')?.value;
+    if (imovelIdObs && ocupSel) {
+      const { error: errOc } = await supabase.from('imoveis_ocupacao').upsert({
+        imovel_id: imovelIdObs, ocupacao: ocupSel,
+        fim_contrato: ocupSel === 'locado' ? ($('#im-ocup-fim').value || null) : null,
+        obs_visita: $('#im-ocup-obs').value.trim() || null,
+        origem: 'manual', atualizado_em: new Date().toISOString(), atualizado_por: currentUsuario?.id || null,
+      }, { onConflict: 'imovel_id' });
+      if (errOc) { toast('Imóvel salvo, mas a ocupação não foi salva: ' + errOc.message, true); console.error(errOc); }
     }
     toast('Imóvel salvo com sucesso.');
     closeModal();
