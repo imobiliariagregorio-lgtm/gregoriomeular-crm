@@ -3606,7 +3606,7 @@ async function imovelForm(im = {}) {
           ${[['desconhecido', 'Não informado'], ['livre', 'Livre (desocupado)'], ['locado', 'Locado'], ['proprietario', 'Ocupado pelo proprietário']].map(([v, t]) => `<option value="${v}" ${(ocupForm.ocupacao || 'desconhecido') === v ? 'selected' : ''}>${t}</option>`).join('')}
         </select>
         <span id="im-ocup-fim-wrap" ${ocupForm.ocupacao === 'locado' ? '' : 'hidden'}>Fim do contrato <input type="date" id="im-ocup-fim" value="${ocupForm.fim_contrato || ''}"></span>
-        <input type="text" id="im-ocup-obs" style="flex:1;min-width:220px" maxlength="300" placeholder="Obs. p/ visita (ex: agendar com o inquilino, chaves no escritório)" value="${String(ocupForm.obs_visita || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">
+        <input type="text" id="im-ocup-obs" style="flex:1;min-width:220px" maxlength="300" placeholder="Obs. p/ visita (ex: visita combinada com a Administração, chaves no escritório). Não colocar contato do inquilino" value="${String(ocupForm.obs_visita || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">
         ${ocupForm.origem === 'contrato' ? '<small style="width:100%;color:#4B5563">Preenchido automaticamente pelo contrato de locação ativo.</small>' : ''}
       </div>
       <div class="form-row full"><label>Observação interna (só a equipe vê — não aparece no site nem nos portais)</label><textarea id="im-obs-interna" rows="2" placeholder="Ex: Valor fechado, o que está incluso no aluguel, combinados com o proprietário...">${String(obsInterna).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</textarea></div>
